@@ -1,6 +1,6 @@
-# RespiSound — Desktop Clinical Screening Platform
+# RespiSound: Desktop Clinical Screening Platform
 
-Offline-first desktop software that analyses cough audio and suggests one of five labels — Asthma, Bronchitis, COPD, Healthy, or Pneumonia — for clinical decision support in settings where the network cannot be relied on.
+Offline-first desktop software that analyses cough audio and suggests one of five labels (Asthma, Bronchitis, COPD, Healthy, or Pneumonia) for clinical decision support in settings where the network cannot be relied on.
 
 ## Paper
 
@@ -67,12 +67,12 @@ Together, the repo is both a record of the ML lifecycle (EDA → baselines → d
 ║   │   Packaged into a single installer  (.deb / .AppImage / .exe / .msi) │  ║
 ║   └──────────────────────────────────────────────────────────────────────┘  ║
 ║                                                                              ║
-║   Data stored locally — no internet required                                 ║
+║   Data stored locally, no internet required                                  ║
 ║   Linux: ~/.local/share/respisound/    Windows: %LOCALAPPDATA%\respisound\   ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 ```
 
-In **packaged** mode Tauri launches the bundled Python sidecar on port **17531** and serves the static UI in a webview. In **development** mode you run Uvicorn on port **8000** and the Next.js dev server on port **3000** separately — no Rust or Tauri needed (see setup guides below).
+In **packaged** mode Tauri launches the bundled Python sidecar on port **17531** and serves the static UI in a webview. In **development** mode you run Uvicorn on port **8000** and the Next.js dev server on port **3000** separately; no Rust or Tauri is needed (see setup guides below).
 
 ---
 
@@ -102,10 +102,10 @@ These notebooks are **not** required to run the desktop app or the development b
 - [EDA, modelling, and reports](#eda-modelling-and-reports)
 - [How It Works](#how-it-works)
 - [End User Installation](#end-user-installation)
-- [Development Setup — Windows](#development-setup--windows)
-- [Development Setup — Ubuntu](#development-setup--ubuntu)
-- [Building the Desktop App — Windows](#building-the-desktop-app--windows)
-- [Building the Desktop App — Ubuntu](#building-the-desktop-app--ubuntu)
+- [Development Setup on Windows](#development-setup-on-windows)
+- [Development Setup on Ubuntu](#development-setup-on-ubuntu)
+- [Building the Desktop App on Windows](#building-the-desktop-app-on-windows)
+- [Building the Desktop App on Ubuntu](#building-the-desktop-app-on-ubuntu)
 - [Plugging In the Trained Model](#plugging-in-the-trained-model)
 - [Demo Mode](#demo-mode)
 - [API Reference](#api-reference)
@@ -118,7 +118,7 @@ These notebooks are **not** required to run the desktop app or the development b
 
 At runtime, the Tauri desktop shell launches a bundled Python executable (`respisound-api`, built with PyInstaller) as a background process on port **17531**. The Next.js UI is embedded in the app as a static export and loaded by the Tauri webview. The UI talks to `http://127.0.0.1:17531`. When the window closes, Rust kills the background process cleanly.
 
-Data is stored locally on the device — no internet connection required:
+Data is stored locally on the device, with no internet connection required:
 
 | Platform | Data Location |
 |----------|---------------|
@@ -148,9 +148,9 @@ chmod +x respisound_*.AppImage
 
 ---
 
-## Development Setup — Windows
+## Development Setup on Windows
 
-In development mode the backend and frontend run as separate processes. You do **not** need Rust or Tauri — just Python and Node.js. Open `http://localhost:3000` in your browser.
+In development mode the backend and frontend run as separate processes. You do **not** need Rust or Tauri, just Python and Node.js. Open `http://localhost:3000` in your browser.
 
 ### 1. Install Git
 
@@ -206,13 +206,13 @@ npm install
 
 Open **two separate Command Prompt windows**.
 
-**Terminal 1 — Backend:**
+**Terminal 1 (Backend):**
 ```cmd
 cd backend
 uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-**Terminal 2 — Frontend:**
+**Terminal 2 (Frontend):**
 ```cmd
 cd frontend
 set NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
@@ -223,7 +223,7 @@ Open `http://localhost:3000` in your browser.
 
 ---
 
-## Development Setup — Ubuntu
+## Development Setup on Ubuntu
 
 Tested on Ubuntu 22.04 and 24.04.
 
@@ -236,13 +236,13 @@ sudo apt install git
 
 ### 2. Install Python 3.12
 
-**Ubuntu 24.04 (Noble)** — Python 3.12 is in the default repos:
+**Ubuntu 24.04 (Noble):** Python 3.12 is in the default repos:
 ```bash
 sudo apt update
 sudo apt install python3.12 python3.12-venv python3-pip
 ```
 
-**Ubuntu 22.04 (Jammy)** — add the deadsnakes PPA:
+**Ubuntu 22.04 (Jammy):** add the deadsnakes PPA:
 ```bash
 sudo apt update
 sudo apt install software-properties-common
@@ -304,13 +304,13 @@ chmod +x scripts/dev.sh
 
 Or manually in two separate terminals:
 
-**Terminal 1 — Backend:**
+**Terminal 1 (Backend):**
 ```bash
 cd backend
 uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-**Terminal 2 — Frontend:**
+**Terminal 2 (Frontend):**
 ```bash
 cd frontend
 NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 npm run dev
@@ -320,13 +320,13 @@ Open `http://localhost:3000` in your browser.
 
 ---
 
-## Building the Desktop App — Windows
+## Building the Desktop App on Windows
 
 This produces a `.exe` installer and `.msi` that end users can install directly.
 
 ### 1. Complete the Development Setup
 
-Follow all steps in [Development Setup — Windows](#development-setup--windows) first.
+Follow all steps in [Development Setup on Windows](#development-setup-on-windows) first.
 
 ### 2. Install Rust
 
@@ -379,13 +379,13 @@ git push origin v1.0.1
 
 ---
 
-## Building the Desktop App — Ubuntu
+## Building the Desktop App on Ubuntu
 
 This produces a `.deb` package and `.AppImage`.
 
 ### 1. Complete the Development Setup
 
-Follow all steps in [Development Setup — Ubuntu](#development-setup--ubuntu) first.
+Follow all steps in [Development Setup on Ubuntu](#development-setup-on-ubuntu) first.
 
 ### 2. Install Rust
 
@@ -516,7 +516,7 @@ When `backend/model/respisound_model.pt` is not found, the app runs in Demo Mode
 - Patient records, history, and the database all work as normal
 - Results are tagged with a **Demo** badge in the UI
 
-No configuration is needed to enable or disable Demo Mode — it is determined entirely by whether the model file is present at startup.
+No configuration is needed to enable or disable Demo Mode; it is determined entirely by whether the model file is present at startup.
 
 ---
 
@@ -540,7 +540,7 @@ The `/screen` endpoint accepts `multipart/form-data`:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `audio` | file | Yes | Audio file — WAV recommended, 16 kHz mono preferred |
+| `audio` | file | Yes | Audio file (WAV recommended, 16 kHz mono preferred) |
 | `patient_id` | string | No | UUID of a registered patient |
 | `notes` | string | No | Clinical notes to attach to the screening |
 
@@ -555,9 +555,9 @@ respisound-platform/
 │   └── *.ipynb
 │
 ├── backend/
-│   ├── main.py               FastAPI app — REST endpoints, inference pipeline, SQLite
+│   ├── main.py               FastAPI app: REST endpoints, inference pipeline, SQLite
 │   ├── model_definition.py   CRNN model architecture
-│   ├── model/                Trained weights (e.g. respisound_model.pt) — often git-omitted
+│   ├── model/                Trained weights (e.g. respisound_model.pt), often git-omitted
 │   ├── requirements.txt
 │   └── respisound.spec       PyInstaller bundle configuration
 │
@@ -589,7 +589,7 @@ respisound-platform/
 │
 └── .github/
     └── workflows/
-        └── build.yml         CI — builds Windows + Linux, publishes on v* tags
+        └── build.yml         CI: builds Windows + Linux, publishes on v* tags
 ```
 
 ---
