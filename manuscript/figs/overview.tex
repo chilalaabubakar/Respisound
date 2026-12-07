@@ -1,0 +1,173 @@
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath}
+\usepackage{sansmath}
+\sansmath
+\usetikzlibrary{shapes.arrows,positioning,calc,arrows.meta}
+
+% Palette (figures4papers): blue key, red contrast, teal, greens
+\definecolor{inred}{HTML}{F6CFCB}
+\definecolor{inredB}{HTML}{B64342}
+\definecolor{teal}{HTML}{1F6F78}
+\definecolor{tealL}{HTML}{42949E}
+\definecolor{ansG}{HTML}{CDEBA7}
+\definecolor{ansB}{HTML}{4E8A3A}
+\definecolor{tagG}{HTML}{DDF3DE}
+\definecolor{blueM}{HTML}{0F4D92}
+\definecolor{gold}{HTML}{F2C14E}
+
+\tikzset{
+  stage/.style={draw=black, line width=0.8pt, rounded corners=7pt, fill=white,
+                minimum width=2.4cm, minimum height=2.75cm, anchor=north west},
+  stitle/.style={font=\scriptsize\bfseries, align=center, text width=2.3cm},
+  ssub/.style={font=\tiny, align=center, text width=2.3cm, text=black!75},
+  detail/.style={draw=teal, line width=1pt, rounded corners=9pt, fill=white, anchor=north west},
+  dtext/.style={font=\scriptsize, align=left},
+  flow/.style={-{Stealth[length=2.2mm]}, line width=0.8pt},
+  down/.style={single arrow, draw=black!70, fill=white, line width=0.7pt, minimum height=0.85cm,
+               minimum width=0.75cm, single arrow head extend=0.13cm, shape border rotate=270},
+  tag/.style={fill=tagG, draw=ansB, line width=0.5pt, rounded corners=1.5pt, inner sep=1.2pt,
+              font=\scriptsize\bfseries},
+}
+\newcommand{\tg}[1]{\tikz[baseline=(t.base)]\node[tag](t){$\langle$#1$\rangle$};}
+
+\begin{document}
+\frenchspacing
+\begin{tikzpicture}
+
+% ---------- headings ----------
+\node[font=\footnotesize\bfseries] at (1.45,0.38) {Clinic input};
+\node[font=\footnotesize\bfseries] at (16.3,0.38) {Output};
+
+% ---------- input box ----------
+\node[draw=inredB, fill=inred, line width=1pt, rounded corners=9pt, minimum width=2.9cm,
+      minimum height=2.75cm, anchor=north west] (in) at (0,0) {};
+\node[font=\scriptsize\bfseries, align=center, text width=2.7cm, anchor=north] at ($(in.north)+(0,-0.15)$)
+  {Breath or cough\\recording};
+\begin{scope}[shift={(0.55,-1.95)}]
+  \draw[fill=black!20, line width=0.6pt, rounded corners=2.5pt] (-0.13,0) rectangle (0.13,0.48);
+  \draw[line width=0.6pt] (-0.22,0.2) arc (180:360:0.22);
+  \draw[line width=0.6pt] (0,-0.02) -- (0,-0.17) (-0.12,-0.17) -- (0.12,-0.17);
+\end{scope}
+\begin{scope}[shift={(0.95,-1.72)}]
+  \draw[inredB, line width=0.6pt, domain=0:1.65, samples=140, smooth]
+    plot (\x, {0.33*sin(\x*1700)*exp(-((\x-0.55)^2)/0.06) + 0.2*sin(\x*2300+40)*exp(-((\x-1.25)^2)/0.04)});
+\end{scope}
+
+% ---------- stage 1: featurize ----------
+\node[stage] (s1) at (3.4,0) {};
+\node[stitle, anchor=north] at ($(s1.north)+(0,-0.1)$) {Feature extraction};
+\begin{scope}[shift={(3.94,-1.95)}]
+  \foreach \i in {0,...,11} {
+    \foreach \j in {0,...,6} {
+      \pgfmathsetmacro{\v}{min(100,max(5, 95*exp(-\j/2.6)*(0.55+0.45*abs(sin(\i*67+\j*31)))))}
+      \fill[blueM!\v!white] (\i*0.11,\j*0.11) rectangle ++(0.11,0.11);
+    }
+  }
+  \draw[black!60, line width=0.4pt] (0,0) rectangle (1.32,0.77);
+\end{scope}
+\node[ssub, anchor=south] at ($(s1.south)+(0,0.12)$) {log-Mel or MFCC};
+
+% ---------- stage 2: classifier ----------
+\node[stage] (s2) at (6.3,0) {};
+\node[stitle, anchor=north] at ($(s2.north)+(0,-0.1)$) {CPU classifier};
+\begin{scope}[shift={(6.95,-1.95)}]
+  \foreach \a/\y in {a1/0.05,a2/0.35,a3/0.65} \coordinate (\a) at (0,\y);
+  \foreach \b/\y in {b1/0.0,b2/0.25,b3/0.5,b4/0.75} \coordinate (\b) at (0.55,\y);
+  \foreach \c/\y in {c1/0.2,c2/0.55} \coordinate (\c) at (1.1,\y);
+  \foreach \a in {a1,a2,a3} \foreach \b in {b1,b2,b3,b4} \draw[black!35, line width=0.3pt] (\a) -- (\b);
+  \foreach \b in {b1,b2,b3,b4} \foreach \c in {c1,c2} \draw[black!35, line width=0.3pt] (\b) -- (\c);
+  \foreach \n in {a1,a2,a3} \fill[tealL] (\n) circle (0.065);
+  \foreach \n in {b1,b2,b3,b4} \fill[blueM] (\n) circle (0.065);
+  \foreach \n in {c1,c2} \fill[inredB] (\n) circle (0.065);
+\end{scope}
+\node[ssub, anchor=south] at ($(s2.south)+(0,0.12)$) {SVM, RF or CRNN};
+
+% ---------- stage 3: safeguards ----------
+\node[stage] (s3) at (9.2,0) {};
+\node[stitle, anchor=north] at ($(s3.north)+(0,-0.1)$) {Safeguards};
+\begin{scope}[shift={(9.65,-1.75)}]
+  \fill[ansB!70] (0,0) rectangle (0.5,0.28);
+  \fill[gold] (0.5,0) rectangle (1.0,0.28);
+  \fill[inredB!80] (1.0,0) rectangle (1.5,0.28);
+  \node[font=\tiny\bfseries, white] at (0.25,0.14) {High};
+  \node[font=\tiny\bfseries] at (0.75,0.14) {Mod.};
+  \node[font=\tiny\bfseries, white] at (1.25,0.14) {Low};
+  \fill[black] (0.7,0.32) -- (0.8,0.32) -- (0.75,0.42) -- cycle;
+\end{scope}
+\node[ssub, anchor=south] at ($(s3.south)+(0,0.12)$) {confidence tier};
+
+% ---------- stage 4: clinician ----------
+\node[stage] (s4) at (12.1,0) {};
+\node[stitle, anchor=north] at ($(s4.north)+(0,-0.1)$) {Clinician};
+\begin{scope}[shift={(12.98,-1.95)}]
+  \fill[blueM] (0.32,0.62) circle (0.17);
+  \fill[blueM] (0,0) .. controls (0,0.38) and (0.64,0.38) .. (0.64,0) -- cycle;
+  \draw[white, line width=0.7pt] (0.2,0.33) .. controls (0.2,0.12) and (0.44,0.12) .. (0.44,0.33);
+  \fill[white] (0.32,0.13) circle (0.04);
+\end{scope}
+\node[ssub, anchor=south] at ($(s4.south)+(0,0.12)$) {accept or refer};
+
+% ---------- answer box ----------
+\node[draw=ansB, fill=ansG, line width=1pt, rounded corners=10pt, minimum width=2.75cm,
+      minimum height=6.75cm, anchor=north west] (ans) at (14.95,0) {};
+\node[font=\scriptsize, align=center, text width=2.6cm, anchor=north] at ($(ans.north)+(0,-0.2)$)
+  {\textbf{Report}\\[3pt]
+   COPD, $\hat p=0.76$\\
+   Tier: Moderate\\
+   Refer for spirometry\\[10pt]
+   \textbf{Findings}\\[3pt]
+   Recording source predicts diagnosis in both corpora\\[5pt]
+   On ADD v2, half of the source-related errors are shown as \emph{High}};
+
+% ---------- flow arrows ----------
+\draw[flow] (in.east |- 0,-1.37) -- (s1.west |- 0,-1.37);
+\draw[flow] (s1.east |- 0,-1.37) -- (s2.west |- 0,-1.37);
+\draw[flow] (s2.east |- 0,-1.37) -- (s3.west |- 0,-1.37);
+\draw[flow] (s3.east |- 0,-1.37) -- (s4.west |- 0,-1.37);
+\draw[flow] (s4.east |- 0,-1.37) -- (ans.west |- 0,-1.37);
+
+% ---------- down arrows ----------
+\node[down] at (1.45,-3.33) {};
+\node[down] at (7.5,-3.33) {};
+\node[down] at (10.4,-3.33) {};
+
+% ---------- detail boxes ----------
+\node[detail, minimum width=3.55cm, minimum height=2.9cm] (d1) at (0,-3.85) {};
+\node[dtext, text width=3.3cm, anchor=north west] at ($(d1.north west)+(0.13,-0.15)$)
+  {\textbf{Provenance audit}\\[4pt]
+   Source vs.\ class, Cram\'er's $V$:\\[1pt]
+   \hspace*{0.6em}ADD v2 (rate): 0.65\\[1pt]
+   \hspace*{0.6em}ICBHI (device): 0.58\\[2pt]
+   ADD v2: no healthy at 4\,kHz};
+
+\node[detail, minimum width=4.7cm, minimum height=2.9cm] (d2) at (3.85,-3.85) {};
+\node[dtext, text width=4.45cm, anchor=north west] at ($(d2.north west)+(0.13,-0.15)$)
+  {\textbf{Pre-registered evaluation}\\[4pt]
+   SVM, RF, CRNN: 0.75 to 0.78\\[2pt]
+   No standardization: $-26.9$ points\\[2pt]
+   Clip-level split: $+7.5$ to $+9.8$ points};
+
+\node[detail, minimum width=6.0cm, minimum height=2.9cm] (d3) at (8.75,-3.85) {};
+\node[dtext, anchor=north west] at ($(d3.north west)+(0.13,-0.15)$) {\textbf{Safeguard test} \textit{(post hoc, ADD v2)}};
+% legend: each bar is a percentage of its own error type
+\fill[blueM] (9.0,-4.53) rectangle ++(0.2,0.12); \node[font=\tiny, anchor=west] at (9.22,-4.47) {\% of other errors};
+\fill[inredB] (11.0,-4.53) rectangle ++(0.2,0.12); \node[font=\tiny, anchor=west] at (11.22,-4.47) {\% of source-related errors};
+% paired bars on a 100% track: x0 = 11.55, 100% = 2.5 cm
+\foreach \lab/\o/\s/\y in {Shown as High/14/50/-5.0, Caught at 20\% deferral/63/30/-5.6, Referred by detector/15/5/-6.2} {
+  \node[font=\scriptsize, anchor=east, align=right] at (11.45,\y) {\lab};
+  \fill[black!8] (11.55,\y+0.02) rectangle ++(2.5,0.19);
+  \fill[black!8] (11.55,\y-0.21) rectangle ++(2.5,0.19);
+  \fill[blueM] (11.55,\y+0.02) rectangle ++(\o*0.025,0.19);
+  \fill[inredB] (11.55,\y-0.21) rectangle ++(\s*0.025,0.19);
+  \node[font=\tiny, anchor=west] at (11.55+\o*0.025,\y+0.115) {\o\%};
+  \node[font=\tiny, anchor=west] at (11.55+\s*0.025,\y-0.115) {\s\%};
+}
+\draw[black!50, line width=0.4pt] (11.55,-4.75) -- (11.55,-6.45);
+\draw[black!30, line width=0.4pt, densely dotted] (14.05,-4.75) -- (14.05,-6.45);
+\node[font=\tiny, text=black!55, anchor=north] at (14.05,-6.45) {100\%};
+
+\end{tikzpicture}
+\end{document}

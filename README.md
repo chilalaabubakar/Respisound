@@ -12,6 +12,13 @@ That research informed the **production stack**: the backend loads a PyTorch CRN
 
 Together, the repo is both a record of the ML lifecycle (EDA → baselines → deep models → evaluation) and the **reference implementation** of the offline desktop product.
 
+### Evaluation and manuscript
+
+- `experiments/`: pre-registered evaluation on ADD v2 (plan: `ANALYSIS_PLAN.md`, results in `experiments/results/`).
+- `experiments/aaai27/`: post hoc safeguard analyses, PANNs probe, detector of unusual inputs, and the ICBHI 2017 replication.
+- `manuscript/`: AAAI-27 Bridge (AI for Medicine & Healthcare) paper source and PDF.
+- `DATA.md`: where the audio comes from and which derived data are committed.
+
 ---
 
 ## Architecture at a glance

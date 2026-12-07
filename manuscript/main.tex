@@ -1,0 +1,281 @@
+\documentclass[letterpaper]{article} % DO NOT CHANGE THIS
+\usepackage[submission]{aaai2027}  % DO NOT CHANGE THIS
+\usepackage[hyphens]{url}  % DO NOT CHANGE THIS
+\usepackage{graphicx} % DO NOT CHANGE THIS
+\urlstyle{rm} % DO NOT CHANGE THIS
+\def\UrlFont{\rm}  % DO NOT CHANGE THIS
+\usepackage{natbib}  % DO NOT CHANGE THIS AND DO NOT ADD ANY OPTIONS TO IT
+\usepackage{caption} % DO NOT CHANGE THIS AND DO NOT ADD ANY OPTIONS TO IT
+\frenchspacing  % DO NOT CHANGE THIS
+\setlength{\pdfpagewidth}{8.5in} % DO NOT CHANGE THIS
+\setlength{\pdfpageheight}{11in} % DO NOT CHANGE THIS
+\usepackage{booktabs}
+\usepackage{amsmath}
+
+\pdfinfo{
+/TemplateVersion (2027.1)
+}
+
+\setcounter{secnumdepth}{1}
+
+\title{Recording Source Confounds Respiratory Sound Screening: Evidence from\\Two Corpora and an Offline Tool for Low-Resource Clinics}
+\author{
+    Anonymous Submission
+}
+\affiliations{
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Respiratory-sound screening tools report high accuracy on public data and rely on safeguards, such as confidence scores, to alert clinicians to errors. We built an offline, CPU-only screening tool for clinics without internet access and evaluated it on two public corpora. On ADD v2 (1{,}211 clips, 201 patient groups), a pre-registered, patient-grouped evaluation could not distinguish a support vector machine (SVM), a random forest and a convolutional recurrent network (CRNN; macro recall 0.75 to 0.78). On both ADD v2 and ICBHI 2017, recording source predicted diagnosis (Cram\'er's $V=0.65$ and $0.58$). On ICBHI, a classifier given only the recording device outperformed the SVM, the random forest and a pretrained audio encoder on unseen patients and could not be distinguished from the CRNN, and clip-level splits inflated macro recall by 44 to 52 points. A feature-space detector of unusual inputs referred fewer source-related errors than other errors in seven of nine comparisons. Whether confidence scores flagged these errors depended on corpus and model: on ADD v2, the SVM, the CRNN and the pretrained encoder showed about half or more of them with high confidence, and referring the least-confident 20\% of cases caught 30 to 33\%; on ICBHI, a pre-specified test did not show this pattern, and an exploratory analysis found it only for the CRNN. We propose provenance checks for clinicians and developers before deployment.
+\end{abstract}
+
+\section{Introduction}
+Respiratory disease places a large burden on health systems in low- and middle-income countries (LMICs). Asthma caused an estimated 442{,}000 deaths in 2023, most of them in low- and lower-middle-income countries~\cite{who_asthma}; lower respiratory infections killed about 2.2 million people in 2021, half of the deaths in children under five occurring in low-SDI countries~\cite{gbd_lri}; and nearly 90\% of COPD deaths under the age of 70 occur in LMICs~\cite{who_copd}. Spirometry, the standard confirmatory test for COPD, is often unavailable there~\cite{who_copd}, and the WHO African Region has 1.55 physicians, nurses and midwives per 1{,}000 people, about a third of the WHO threshold of 4.45~\cite{ahmat2022}. Microphones and electronic stethoscopes are inexpensive, which makes automated respiratory-sound screening a potential aid for non-specialist staff.
+
+Most recent systems use spectrogram-based deep networks~\cite{basu2021,moummad2023}. Reported accuracies are high, for example 98.9\% on the Asthma Detection Dataset v2 (ADD v2) with a clip-level split, although the same work reports 75.7\% across institutions~\cite{tawfik2025}. Clinical safety is usually addressed through human oversight: the tool displays probabilities, a confidence level and a saliency map, and the clinician is expected to override outputs that are uncertain or implausible. This approach assumes that the model's own uncertainty identifies the cases in which it is wrong.
+
+We developed an offline screening tool of this kind for clinics without GPUs or connectivity, evaluated it on ADD v2 under a pre-registered protocol, and examined whether its safeguards detect the main failure mode identified by that evaluation. We then repeated the provenance audit and the safeguard tests on ICBHI 2017, which records the device used for every recording. Figure~\ref{fig:overview} summarizes the system and the main results. Our contributions are as follows.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/overview.pdf}
+\caption{Overview of the offline screening tool (top row) and of its evaluation (bottom row). The bottom boxes summarize the provenance audit of both corpora (Sections~\ref{sec:prereg} and~\ref{sec:icbhi}), the pre-registered evaluation on ADD v2 (Section~\ref{sec:prereg}; macro recall or changes in it) and the post hoc safeguard test on ADD v2 (Section~\ref{sec:safeguards}). Each bar is a percentage of its own error type (other or source-related), so the paired bars need not sum to 100\%. The bars and the second finding give SVM values on ADD v2; the shipped CRNN and the PANNs probe show the same pattern, which the pre-specified ICBHI test did not reproduce (Table~\ref{tab:cross}).}
+\label{fig:overview}
+\end{figure*}
+\begin{enumerate}
+\item A research prototype of an offline screening application (Section~\ref{sec:system}) that keeps recordings on the device, runs on a CPU in 51 to 74\,ms per clip, and presents decision support with probabilities, confidence tiers, referral advice and a standing disclaimer. We use it as a test bed for auditing safeguards; it is not ready for clinical use.
+\item A pre-registered evaluation on ADD v2 (Section~\ref{sec:prereg}) showing that the model families could not be distinguished, that one omitted preprocessing step had a larger effect than the choice of architecture, that patient leakage inflated results, and that recording source predicted diagnosis.
+\item An evaluation of safeguards on ADD v2 (Section~\ref{sec:safeguards}): calibration, confidence tiers, deferral to a clinician, cross-model disagreement, patient-level aggregation, a pretrained audio encoder and a feature-space detector of unusual inputs, each examined on errors on minority-rate clips. Calibration looked adequate on pooled data, yet confidence tiers, deferral, model disagreement and the detector all flagged these errors less often than other errors, for the pretrained encoder too.
+\item A replication on ICBHI 2017 (Section~\ref{sec:icbhi}). The recording device predicted diagnosis better than three of four acoustic models, and the detector of unusual inputs again missed most source-related errors, but confidence-based referral caught them in a pre-specified test; an exploratory analysis found confident source-related errors for the CRNN only.
+\item Checks that clinicians, procurers and developers can apply before relying on a respiratory-sound tool, and a staged plan for clinical evaluation (Section~\ref{sec:clinical}).
+\end{enumerate}
+
+\section{Related Work}
+\paragraph{Respiratory-sound classification.} The field moved from hand-crafted descriptors with classical classifiers on corpora such as ICBHI~2017~\cite{rocha2019} to Mel-spectrogram CNNs and recurrent networks~\cite{basu2021,moummad2023}; encoders pretrained on general audio, such as PANNs~\cite{kong2020}, provide another source of features. ADD v2~\cite{musaed2022} is used in recent work~\cite{tawfik2025}, but a published comment questions its relationship to the ICBHI database it is named after~\cite{dolu2026}.
+
+\paragraph{Evaluation pitfalls and shortcuts.} Record-wise splits overstate clinical accuracy~\cite{saeb2017}. Models trained on pooled data can learn characteristics of the data source in place of the pathology, as reported for hospital identity in chest radiographs~\cite{zech2018}, dataset origin in COVID-19 radiography~\cite{degrave2021}, and patient and process variables in hip-fracture detection~\cite{badgeley2019}. These are examples of shortcut learning~\cite{geirhos2020}, and work on hidden stratification shows that aggregate metrics can conceal clinically important subgroup failures~\cite{oakdenrayner2020}.
+
+\paragraph{Uncertainty and human oversight.} Modern networks are often miscalibrated~\cite{guo2017}; selective classification abstains on low-confidence inputs~\cite{geifman2017}, and learning-to-defer frames the model and the expert as a team~\cite{madras2018}. Feature-space detectors flag inputs that lie far from the training data, for example by their Mahalanobis distance to class means~\cite{lee2018}. Uncertainty estimates degrade under dataset shift~\cite{ovadia2019}, and \citet{kompa2021} argue that medical models should report their uncertainty and abstain when unsure. Saliency methods such as Grad-CAM~\cite{selvaraju2017} can fail basic sanity checks~\cite{adebayo2018}, and \citet{ghassemi2021} question their value for decisions about individual patients.
+
+\paragraph{Deployment in practice.} Field deployments meet problems that benchmarks miss, such as image quality, workflow and connectivity in diabetic-retinopathy screening~\cite{beede2020}, and broader challenges of validation, generalization and regulation~\cite{kelly2019,wiens2019}. Point-of-care diagnostics in African settings~\cite{quinn2016} and demographic skew in clinical corpora~\cite{groh2021} motivate our emphasis on provenance, and DECIDE-AI sets reporting standards for early clinical evaluation~\cite{vasey2022}.
+
+\begin{figure*}[t]
+\centering
+\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}
+\newcommand{\uipanel}[3]{\begin{minipage}[b]{#2}\raggedright{\small\textbf{(#1)}}\\[1pt]\fcolorbox{black!25}{white}{\includegraphics[height=#3]{figs/ui_#1.png}}\end{minipage}}
+\uipanel{a}{4.988in}{2.14in}\hfill\uipanel{b}{1.545in}{2.14in}\\[5pt]
+\uipanel{c}{4.343in}{1.93in}\hfill\uipanel{d}{2.186in}{1.93in}
+\caption{The offline application. (a) Screening result: predicted class, confidence, probabilities for all five classes, suggested action and standing disclaimer. (b) Confidence tier, prediction entropy and decision margin. (c) Log-Mel input and Grad-CAM map; the interface describes the red regions as ``most influential'' to the decision, although we have not evaluated whether the map is faithful. (d) Class-specific actions. The urgency label is fixed per class, so the interface shows ``Urgent Referral'' for this COPD prediction although its tier is \emph{Moderate} ($\hat p=0.76$). The interface labels the Bronchial class as Bronchitis.}
+\label{fig:ui}
+\end{figure*}
+
+\section{System for the Offline Clinic}\label{sec:system}
+\paragraph{Design constraints.} We designed for a primary-care clinic with an ordinary laptop, no GPU, intermittent or absent internet and staff without machine-learning training. These conditions require (i) CPU inference in well under a second, (ii) no network dependency at install or run time, (iii) patient audio that never leaves the device, and (iv) output that a nurse or clinical officer can interpret without overestimating its reliability.
+
+\paragraph{Architecture.} The application is a Tauri desktop shell around a Next.js interface and a local FastAPI inference service, packaged with PyInstaller into a single installer, so end users install neither Python nor Node. Patient records and screenings are stored in a local SQLite database. Because voice and breathing recordings are biometric data, they are kept on the device and are never transmitted. There is therefore no update channel, and installing a new model requires reinstalling the application.
+
+\paragraph{Interface.} A screening returns the predicted class, the full probability distribution over the five classes, a confidence tier, class-specific suggested actions (for example, spirometry referral for COPD and an urgent chest X-ray for pneumonia), and a standing disclaimer that the output is decision support requiring clinical confirmation (Figure~\ref{fig:ui}). The confidence tier follows the top-class probability $\hat p$: \emph{High} if $\hat p \ge 0.80$, \emph{Moderate} if $0.55 \le \hat p < 0.80$, otherwise \emph{Low}. An analysis view shows the log-Mel spectrogram and a Grad-CAM map~\cite{selvaraju2017}. We have not evaluated whether these attributions are faithful. If the model fails to load, the application enters a labeled demo mode with randomized outputs. Section~\ref{sec:clinical} discusses the risks of both features.
+
+\paragraph{Workflow.} A health worker registers the patient (age and sex), uploads a recording, optionally adds notes, and runs the screening. The result is saved to the patient's history and can be exported as a PDF report with the probabilities, tier, suggested actions and disclaimer, so that it can accompany a referral. The application accepts uploaded files and does not record audio itself, so it does not control the recording device or settings. Sections~\ref{sec:prereg} and~\ref{sec:icbhi} show that recording conditions strongly affect the models.
+
+\paragraph{Footprint and latency.} On a CPU-only laptop (Intel Core Ultra~7 155H), median single-clip time from file to prediction is 61\,ms (p95 102) for the SVM, 74\,ms (126) for the random forest and 51\,ms (92) for the 1.5\,s CRNN that the application ships, over 200 clips after five warm-up calls. Latency is therefore similar across models; we did not measure it on older or low-power hardware, where it is likely to be higher. The classical serving stack occupies 191\,MB on disk, and PyTorch adds 449\,MB, which matters where installers are downloaded over slow or metered connections. The application ships the CRNN because it was chosen before this evaluation; our results do not favor it over the classical models.
+
+\section{Pre-registered Evaluation on ADD v2}\label{sec:prereg}
+\paragraph{Data.} We use ADD v2~\cite{musaed2022}: 1{,}211 clips of asthma (288), COPD (401), pneumonia (285), healthy (133) and ``Bronchial'' (104; we keep the source label because no diagnostic criteria are documented), a 3.86:1 imbalance. Patient groups come from filename patient numbers, which restart within each class. Twelve files are byte-identical copies of other files, eight of them under a different patient number, and we merge the groups involved, giving 201 groups (asthma 58, COPD 51, pneumonia 46, healthy 25, Bronchial 21). Of these groups, 12 contain clips at both native sampling rates. Because the corpus merges several collections, a patient number may refer to different people in different collections, so a group (hence ``patient group'') can contain more than one person; grouping never splits a patient number across folds. The corpus carries no device, site, geographic or demographic metadata.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lccl}
+\toprule
+Class & Clips & Groups & Filename codes (clips) \\
+\midrule
+asthma & 288 & 58 & IE, IU, RL, RS, 72 each \\
+Bronchial & 104 & 21 & Tc 52, Sc 52 \\
+COPD & 401 & 51 & Pr 201, Mc 200 \\
+healthy & 133 & 25 & S 133 \\
+pneumonia & 285 & 46 & A to Z, 7 to 17 each \\
+\midrule
+\multicolumn{4}{l}{Rates: 4\,kHz 504, 44.1\,kHz 707; Cram\'er's $V=0.65$} \\
+\multicolumn{4}{l}{Exactly 6.0\,s: 91.3\% of clips; all mono} \\
+\multicolumn{4}{l}{Byte-identical pairs: 12, none with label conflicts} \\
+\bottomrule
+\end{tabular}
+\caption{Provenance audit of ADD v2 from the manifest alone, before any model was run. Only the letter S occurs in two classes (all healthy clips and 10 pneumonia clips).}
+\label{tab:audit}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lccc}
+\toprule
+Configuration & Grouped & Clip & Bronch. \\
+\midrule
+SVM, unscaled & 0.510\,$\pm$\,0.053 & 0.542 & 0.48 \\
+SVM, standardized & \textbf{0.779}\,$\pm$\,0.034 & 0.854 & 0.71 \\
+RF, balanced & 0.766\,$\pm$\,0.047 & 0.864 & 0.68 \\
+CRNN, 1.5\,s (shipped) & 0.749\,$\pm$\,0.042 & 0.829 & 0.71 \\
+CRNN, 6.0\,s & 0.766\,$\pm$\,0.045 & n/a & 0.67 \\
+\midrule
+\multicolumn{4}{l}{\emph{Paired differences, points [95\% CI], grouped}} \\
+\multicolumn{4}{l}{Standardization (SVM): $+26.9$ [$+22.1$, $+31.6$], outperforms} \\
+\multicolumn{4}{l}{SVM $-$ CRNN 6\,s (primary): $+1.3$ [$-3.1$, $+5.7$], inconclusive} \\
+\multicolumn{4}{l}{RF $-$ SVM: $-1.3$ [$-4.2$, $+1.6$], inconclusive} \\
+\multicolumn{4}{l}{SVM + SMOTE: $-0.2$ [$-2.0$, $+1.5$], comparable} \\
+\multicolumn{4}{l}{CRNN + SpecAugment: $-2.9$ [$-7.1$, $+1.3$], inconclusive} \\
+\bottomrule
+\end{tabular}
+\caption{Pre-registered results: macro recall, mean $\pm$ SD over 25 runs. Grouped: patient-grouped CV (primary). Clip: clip-level CV. Bronch.: Bronchial recall, grouped.}
+\label{tab:prereg}
+\end{table}
+
+\paragraph{Provenance audit.} Before running any model, we scanned the data manifest for properties that could identify a recording source (Table~\ref{tab:audit}) and found three. First, native sampling rate is strongly associated with class. Second, filename codes, whose meaning is not documented, are nested within class: only the letter S appears under two diagnoses, which suggests that the codes encode how clips were recorded; four match ICBHI's chest-location and acquisition-mode codes (Section~\ref{sec:icbhi}). Third, 91\% of clips last exactly 6.0\,s, which indicates fixed-length segments cut from longer recordings, so clips from the same patient are not independent. The dataset description states that it combines at least three collections. None of these checks required training a model.
+
+\paragraph{Models.} Audio is resampled to 16\,kHz. The classical models use a 30-dimensional vector of means and standard deviations of 13 MFCCs, zero-crossing rate and RMS energy over the whole clip: an RBF SVM ($C=1$, balanced class weights, Platt probabilities~\cite{platt1999}) with or without standardization, and a 100-tree random forest (RF). The CRNN takes a log-Mel spectrogram (128 bins, $n_\text{fft}=2048$, hop 512, per-clip standardization) over the first 1.5\,s (the shipped setting) or the full 6\,s; two convolutional blocks feed a 128-unit LSTM (1.13M parameters), trained with Adam, class weights and early stopping on a patient-grouped inner validation fold. We also test SMOTE~\cite{chawla2002}, waveform augmentation and SpecAugment~\cite{park2019}.
+
+\paragraph{Protocol.} The analysis plan, data manifest and folds were committed to version control before any model was run. We call this plan pre-registered, although it was not lodged with a public registry. Every configuration uses the same patient-grouped, class-stratified 5-fold cross-validation repeated with five seeds (25 runs). Everything fitted from data (scaler, SMOTE, augmentation, class weights) is fitted within training folds. The primary metric is macro recall. Paired differences get 95\% intervals from the corrected resampled $t$-test~\cite{nadeau2003}, with wording fixed in advance: \emph{outperforms} if the interval excludes zero, \emph{comparable} if it lies within $\pm3$ points, otherwise \emph{inconclusive}. Clip-level cross-validation measures leakage.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{2}{c}{Clips (groups)} & \multicolumn{2}{c}{SVM recall} & \multicolumn{2}{c}{CRNN recall} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Class & 4\,kHz & 44.1\,kHz & 4k & 44.1k & 4k & 44.1k \\
+\midrule
+asthma & 262 (53) & \emph{26 (6)} & 0.92 & \emph{0.20} & 0.91 & \emph{0.14} \\
+Bronchial & \emph{15 (4)} & 89 (19) & \emph{0.00} & 0.83 & \emph{0.16} & 0.75 \\
+COPD & 188 (28) & 213 (31) & 0.83 & 0.89 & 0.83 & 0.82 \\
+healthy & 0 & 133 (25) & n/a & 0.77 & n/a & 0.76 \\
+pneumonia & \emph{39 (7)} & 246 (40) & \emph{0.11} & 0.79 & \emph{0.22} & 0.80 \\
+\bottomrule
+\end{tabular}
+\caption{Clips by class and native sampling rate, with grouped-CV recall (post hoc; CRNN is the 6.0\,s model). Italic cells are the \emph{minority-rate} cells: 80 clips from 17 patient groups recorded at the rate atypical for their class. Groups with clips at both rates are counted in both columns.}
+\label{tab:rate}
+\end{table}
+
+\paragraph{Model comparison.} The standardized SVM, the RF and both CRNNs reached 0.75 to 0.78 macro recall (Table~\ref{tab:prereg}). In the primary comparison, the SVM and the full-window CRNN differed by $+1.3$ points (95\% CI $-3.1$ to $+5.7$), so the SVM may be up to 5.7 points better or 3.1 points worse. The comparison is therefore inconclusive, not evidence of equivalence.
+
+\paragraph{Preprocessing and evaluation.} Omitting standardization reduced the RBF SVM's macro recall by 26.9 points on identical features and folds. Standardization is a routine step for RBF kernels, and omitting it changed macro recall more than switching between model families did. Clip-level cross-validation inflated macro recall by 7.5 (SVM), 9.8 (RF) and 8.0 (CRNN) points. With augmentation restricted to training folds, SMOTE and waveform augmentation were comparable to no augmentation for the SVM, and the effect of SpecAugment on the CRNN was inconclusive.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/deferral.pdf}
+\caption{ADD v2. (a) Reliability of the displayed probability for the SVM and the shipped CRNN, pooled over five repeats (bins with $\ge$20 clips; dashed line is perfect calibration; shading marks the \emph{High} tier). (b, c) Deferring the least-confident clips to a clinician: share of errors deferred, separately for other errors on typical-rate clips and source-related errors on minority-rate clips (band: $\pm1$ SD over repeats; dashed line: random deferral; vertical line: the 20\% deferral rate discussed in the text). Post hoc analysis of committed out-of-fold predictions; Table~\ref{tab:cross} gives the ICBHI results.}
+\label{fig:defer}
+\end{figure*}
+
+\paragraph{Recording source and class.} Native sampling rates are 4\,kHz (504 clips) or 44.1\,kHz (707), and rate and class are strongly associated (Cram\'er's $V=0.65$, above the pre-registered 0.30 threshold). A classifier given only the rate reaches 0.38 macro recall, near its ceiling of 0.40. Low-pass filtering all audio at 1.8\,kHz, which removes the band that 4\,kHz recordings lack, leaves the SVM comparable and the CRNN inconclusive ($-2.0$ points), so the models do not rely only on the missing high-frequency band. Within each class, however, clips recorded at the class's minority rate are mostly assigned to classes typical of that rate (Table~\ref{tab:rate}; post hoc): the SVM labels 84\% of 4\,kHz pneumonia clips and 95\% of 4\,kHz Bronchial clips as asthma, and 75\% of 44.1\,kHz asthma clips as pneumonia or healthy. COPD, the only class well represented at both rates, is recalled similarly at both. Four asthma, Bronchial or pneumonia groups have clips at both rates; in three of them, the SVM classified the group's typical-rate clips correctly and its minority-rate clips incorrectly (11 minority-rate clips in total). The rate is a proxy for the recording setup, which differs in more than bandwidth, so the models learned the recording source as well as the disease.
+
+\section{Safeguards on ADD v2}\label{sec:safeguards}
+A clinician using the tool does not see the sampling rate, only a probability, a confidence tier and, in some designs, the agreement between two models. We therefore examined whether these signals distinguish source-related errors from correct predictions. All analyses in this section are post hoc and were not part of the pre-registered plan. Except for the pretrained encoder and the detector, fitted on the same folds, they use only the committed out-of-fold predictions (five repeats $\times$ 1{,}211 clips per model) and report means over the repeats. We call the 80 italic clips of Table~\ref{tab:rate} \emph{minority-rate} clips and all other clips \emph{typical-rate}. Each minority-rate cell contains only 4 to 7 patient groups, so the estimates are imprecise; the direction of the effects, however, is consistent across all models and analyses. We refer to errors on minority-rate clips as source-related errors and to all other errors as other errors.
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lcccc}
+\toprule
+ & SVM & RF & CRNN-1.5 & CRNN-6 \\
+\midrule
+ECE & 0.027 & 0.151 & 0.067 & 0.059 \\
+Accuracy in \emph{High} tier & 0.92 & 0.97 & 0.87 & 0.89 \\
+Share of clips \emph{High} & 0.64 & 0.29 & 0.64 & 0.67 \\
+\midrule
+Error rate: typical & 0.15 & 0.15 & 0.20 & 0.17 \\
+Error rate: minority & 0.88 & 0.91 & 0.81 & 0.82 \\
+Errors shown \emph{High}: typical & 0.14 & 0.01 & 0.31 & 0.32 \\
+Errors shown \emph{High}: minority & \textbf{0.50} & \textbf{0.12} & \textbf{0.47} & \textbf{0.48} \\
+Mean $\hat p$ of errors: typical & 0.60 & 0.46 & 0.69 & 0.70 \\
+Mean $\hat p$ of errors: minority & 0.75 & 0.57 & 0.75 & 0.75 \\
+\bottomrule
+\end{tabular}
+\caption{Safeguard diagnostics (post hoc; means over five repeats of grouped CV). Typical/minority: typical-rate and minority-rate clips. \emph{High} is the application's tier ($\hat p \ge 0.80$). SDs over repeats are $\le$0.05, except the CRNNs' share of errors shown \emph{High} (0.08 to 0.13).}
+\label{tab:safe}
+\end{table}
+
+
+
+\paragraph{Calibration and confidence tiers.} Expected calibration error (ECE, 15 bins, top label)~\cite{guo2017} is 0.027\,$\pm$\,0.004 for the SVM, 0.067\,$\pm$\,0.018 for the shipped CRNN, 0.059\,$\pm$\,0.006 for the 6\,s CRNN and 0.151\,$\pm$\,0.010 for the RF, which is underconfident (Figure~\ref{fig:defer}a). Accuracy falls from tier to tier: for the shipped CRNN, 64\% of clips are \emph{High} with 87\% accuracy, 26\% \emph{Moderate} with 61\%, and 10\% \emph{Low} with 47\% (SVM: 92\%, 66\% and 39\%; Table~\ref{tab:safe}).
+
+\paragraph{Confidence of source-related errors.} On minority-rate clips the models were wrong in 81 to 91\% of cases, and these errors were assigned higher confidence than other errors (Table~\ref{tab:safe}). Half of the SVM's source-related errors were displayed in the \emph{High} tier, compared with 14\% of its other errors, and their mean top-class probability was 0.75, compared with 0.60. The shipped CRNN showed the same pattern (47\% vs.\ 31\%). The RF, which is underconfident overall, placed 12\% of source-related errors in the \emph{High} tier compared with 1\% of other errors. The 1.8\,kHz low-pass filter did not change this pattern: with filtering, the SVM was wrong on 89\% of minority-rate clips and showed 49\% of these errors in the \emph{High} tier (88\% and 50\% without filtering), and the shipped CRNN was wrong on 84\% and showed 46\% as \emph{High} (81\% and 47\% without). A clinician who reviews only outputs below the \emph{High} tier would not see half of these errors.
+
+\paragraph{Deferral to a clinician.} We simulated referring the least-confident cases to a clinician for full assessment, the standard selective-classification approach~\cite{geifman2017}. At a deferral rate of 20\%, the SVM's macro recall on the retained cases increased from 0.78 to 0.85. The deferred cases contained 63\% of the SVM's other errors but only 30\% of its source-related errors, close to the 20\% expected under random deferral (Figure~\ref{fig:defer}b). Capturing 70\% of the source-related errors required deferring about half of all cases, which would largely remove the tool's benefit to clinician workload. For the shipped CRNN the two curves were closer (45\% vs.\ 32\% at 20\%; Figure~\ref{fig:defer}c), which is consistent with its other errors also being confident more often: 31\% were shown in the \emph{High} tier, against 14\% for the SVM.
+
+\paragraph{Disagreement between models.} We also tested a rule that refers a case to the clinician when two dissimilar models disagree. The SVM and the CRNN disagreed on about a quarter of clips. When they agreed, the SVM was correct in 90\% of cases, and when they disagreed, in 47 to 52\%. Disagreement therefore flagged 63 to 64\% of the SVM's errors overall but only about a third of its source-related errors; on 65 to 67\% of source-related errors, the SVM on hand-crafted features and the CRNN on spectrograms, both trained on the same confounded data, made the same prediction. The RF and the SVM, which use the same features, agreed on 84\% of source-related errors.
+
+\paragraph{Aggregating a patient's recordings.} Averaging predicted probabilities over a group's clips raises macro recall from 0.78 to 0.84 (SVM) and from 0.75 to 0.85 (shipped CRNN) at the group level. The clips are probably segments of the same recordings, so the gain may be smaller with independent recordings, and in 189 of the 201 groups all clips share one sampling rate, so aggregation cannot correct their source-related errors.
+
+\paragraph{Binary screening.} Separating any disease from healthy, sensitivity is 0.94 for the SVM and the shipped CRNN (specificity 0.77 and 0.71), but 0.98 to 0.99 on 4\,kHz clips against 0.90 on 44.1\,kHz clips. No healthy clip was recorded at 4\,kHz, so linking that rate to disease raises measured sensitivity here and would produce false positives in a clinic that records everyone on one device.
+
+\paragraph{Pretrained audio encoder.} We extracted 2{,}048-dimensional embeddings of each clip from PANNs CNN14 (16\,kHz, pretrained on AudioSet)~\cite{kong2020} and trained a balanced logistic regression on them with the same folds. This linear probe reached 0.732\,$\pm$\,0.037 macro recall. The standardized SVM outperformed it ($-4.7$ points, 95\% CI $-9.1$ to $-0.3$), and its differences from both CRNNs were inconclusive. Its errors on minority-rate clips followed the same pattern as those of the other models: it was wrong on 73\% of these clips, showed 68\% of these errors in the \emph{High} tier against 55\% of its other errors, and 20\% deferral caught 33\% of them against 46\% (Table~\ref{tab:cross}).
+
+\paragraph{Detecting unusual inputs.} We also tested a feature-space detector~\cite{lee2018}. For each training fold we fitted class means and a shared covariance to the standardized features (the 30 hand-crafted features for the SVM and CRNN, and the PANNs embeddings reduced to 64 dimensions by PCA for the probe), then referred the 20\% of test clips farthest from every class mean by Mahalanobis distance. This rule referred 5 to 11\% of source-related errors against 15 to 24\% of other errors (Table~\ref{tab:cross}). For source-related errors, this is below random referral (20\%) and below confidence-based referral (30 to 33\%).
+
+\paragraph{Interpretation.} A minority-rate pneumonia clip carries the acoustic characteristics of the 4\,kHz recording setup, which recorded mostly asthma clips in the training data. To the classifier it resembles a typical asthma clip, so the model is confident, consistently with the training distribution. Calibration, confidence tiers, deferral and model disagreement all depend on how typical an input is relative to the training data, and source-related errors occur on inputs that appear typical. In feature space, these errors lie no farther from the training data than other errors (Table~\ref{tab:cross}). Recalibration such as temperature scaling adjusts confidence for all inputs together and is unlikely to change this; the gap is largest for the best-calibrated model, the SVM. Uncertainty estimates degrade under dataset shift~\cite{ovadia2019}; in this case the shift is contained within the benchmark itself. Detecting these errors requires information that the model does not use, such as the clinician's history and examination, or device and site metadata recorded at intake. The interface could therefore ask for the clinician's assessment before showing the prediction, and use disagreement between the clinician and the tool as the main criterion for referral, with low model confidence as a secondary one.
+
+\section{Replication on ICBHI 2017}\label{sec:icbhi}
+\paragraph{Data and design.} ICBHI 2017~\cite{rocha2019} contains 920 recordings (5.5\,h) from 126 patients, each with one diagnosis, and records the device used for every recording (four devices). We used a public copy that keeps the original filenames and matches the published counts. We kept the six diagnoses with at least six patients (COPD 64, healthy 26, URTI 14, bronchiectasis 7, pneumonia 6, bronchiolitis 6), cut each recording into non-overlapping 6\,s clips (2{,}969 clips), and reused the features, models and protocol of Section~\ref{sec:prereg}, adding the PANNs probe and a logistic regression given only the device. Only COPD, healthy and pneumonia occur in both corpora; ICBHI has one asthma patient and no Bronchial label, so macro recall is not comparable across corpora. This analysis was not pre-registered, but we fixed its main test before training any model: a recording is \emph{device-atypical} if its device accounts for less than 25\% of its class's recordings and its class for less than half of the device's recordings. On ADD v2 sampling rates, this rule selects exactly the minority-rate cells of Table~\ref{tab:rate}. ADD v2's description states that it includes ICBHI clips, and its COPD and Bronchial filename codes (Pr, Mc, Tc, Sc) match ICBHI's chest-location and acquisition-mode codes, so the two corpora probably overlap.
+
+\paragraph{Provenance and model comparison.} The device predicts the diagnosis (Cram\'er's $V=0.58$; sampling rate, 0.10). Two devices recorded only COPD patients, one recorded every healthy, URTI, bronchiectasis and bronchiolitis patient, and another made 95\% of the pneumonia recordings. On unseen patients, the device-only classifier reached 0.46\,$\pm$\,0.04 macro recall (chance 0.17). It outperformed the SVM (0.31\,$\pm$\,0.04), the RF (0.34\,$\pm$\,0.07) and the PANNs probe (0.33\,$\pm$\,0.04) by 12 to 15 points, and its difference from the 1.5\,s CRNN (0.48\,$\pm$\,0.08) was inconclusive ($+2.1$ points, 95\% CI $-6.8$ to $+10.9$). The CRNN outperformed the other three acoustic models by 14 to 17 points, so the model ranking from ADD v2 did not carry over. Clip-level splits inflated macro recall by 52 (SVM), 51 (RF) and 44 (PANNs) points.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lcccc}
+\toprule
+Model & Error rate & Shown \emph{High} & Deferral & Detector \\
+\midrule
+\multicolumn{5}{l}{\emph{ADD v2, minority-rate clips (80 clips, 17 groups)}} \\
+SVM & 0.88 & 0.50 / 0.14 & 0.30 / 0.63 & 0.05 / 0.15 \\
+CRNN-1.5 & 0.81 & 0.47 / 0.31 & 0.32 / 0.45 & 0.09 / 0.21 \\
+PANNs & 0.73 & 0.68 / 0.55 & 0.33 / 0.46 & 0.11 / 0.24 \\
+\multicolumn{5}{l}{\emph{ICBHI, pre-specified device-atypical (340 clips, 9 patients)}} \\
+SVM & 0.04 & 0.11 / 0.41 & 1.00 / 0.82 & 0.00 / 0.15 \\
+CRNN-1.5 & 0.35 & 0.05 / 0.11 & 0.63 / 0.42 & 0.23 / 0.19 \\
+PANNs & 0.06 & 0.50 / 0.64 & 0.72 / 0.61 & 0.35 / 0.19 \\
+\multicolumn{5}{l}{\emph{ICBHI, exploratory: COPD on LittC2SE (153 clips, 16 patients)}} \\
+SVM & 0.37 & 0.27 / 0.42 & 0.99 / 0.80 & 0.00 / 0.17 \\
+CRNN-1.5 & 0.65 & 0.34 / 0.07 & 0.22 / 0.49 & 0.02 / 0.22 \\
+PANNs & 0.33 & 0.66 / 0.63 & 0.60 / 0.62 & 0.05 / 0.21 \\
+\bottomrule
+\end{tabular}
+\caption{Errors on clips recorded with a source atypical for their class, and the safeguards (post hoc; means over five repeats of patient-grouped CV). Error rate: share of the cell's clips misclassified. Each pair gives the share of the model's errors in the cell / outside it that are shown in the \emph{High} tier, referred among the 20\% least-confident clips (Deferral), or referred among the 20\% of clips farthest from every class mean in feature space (Detector; the 30 hand-crafted features for the SVM and CRNN, a 64-dimensional PCA of the embeddings for PANNs). Random referral would catch 20\%.}
+\label{tab:cross}
+\end{table}
+
+\paragraph{Safeguards.} The pre-specified test did not reproduce the ADD v2 result. In the device-atypical cells (COPD and pneumonia recorded on the Meditron device), the SVM, RF and PANNs probe misclassified 4 to 7\% of clips and the CRNN 35\%, and for all three models in Table~\ref{tab:cross} these errors were less often shown as \emph{High} and more often caught by 20\% deferral than other errors. (COPD, 87\% of all clips, is well recognized; the SVM errs on 13\% of all clips, so 20\% deferral can include most of its errors.) An exploratory, post hoc analysis, chosen after we inspected recall by device, points to another cell: COPD recorded on the LittC2SE device, which made 95\% of the pneumonia recordings. COPD recall in this cell was 0.63 (SVM), 0.60 (RF), 0.35 (CRNN) and 0.67 (PANNs), against at least 0.93 on the other devices for every model except the CRNN (0.67 to 0.83), and 68 to 79\% of these errors were predicted as pneumonia. Only the CRNN's errors in this cell resembled ADD v2: 34\% were shown as \emph{High} against 7\% of its other errors, and 20\% deferral caught 22\% against 49\%. The detector of unusual inputs referred 0 to 5\% of the errors in this cell, against 17 to 22\% of other errors. Pooled calibration was again adequate (ECE 0.06 to 0.10). Disagreement between the SVM and the CRNN (27\% of clips) flagged fewer of each model's errors in the exploratory cell than elsewhere (SVM 34\% vs.\ 72\%, CRNN 61\% vs.\ 86\%), as on ADD v2; in the pre-specified cell the result was mixed (52\% vs.\ 67\% and 94\% vs.\ 81\%).
+
+\section{Implications for Clinical Practice}\label{sec:clinical}
+\paragraph{For clinicians and procurers.} Our results suggest three points to verify before adopting a respiratory-sound tool. First, performance should be measured with patient-level splits, so that no patient contributes clips to both training and test data; here, clip-level splits added 7.5 to 9.8 points of macro recall on ADD v2 and 44 to 52 points on ICBHI. Second, all diagnoses in the training data should have been recorded on the same devices and at the same sites. Otherwise, part of the reported accuracy may reflect recognition of the recording source: on ICBHI, the device alone could not be distinguished from the best acoustic model. The tool's confidence may not indicate when this occurs (Sections~\ref{sec:safeguards} and~\ref{sec:icbhi}). Third, the tool should be validated on local data. All our results come from two public corpora, one of undocumented origin and one collected in Portugal and Greece~\cite{rocha2019}, and the performance of these models on African patients is unknown; biomass-smoke exposure, HIV- and tuberculosis-related lung disease and local recording practice may all change the acoustic distribution.
+
+\paragraph{For developers.} We recommend five checks before deployment. (1) Tabulate every available provenance variable (sampling rate, channel count, duration, filename codes, device) against the label. On both corpora this needed no training and exposed the main failure mode. (2) Report recall within each class, stratified by those variables, alongside overall recall. (3) Evaluate the safeguards on the strata where the confound is broken. The pooled reliability diagram (Figure~\ref{fig:defer}a) indicated good calibration, yet in one subgroup half of the SVM's errors received high confidence, a case of hidden stratification~\cite{oakdenrayner2020}. (4) Recalibrate locally: the tier thresholds in our interface are fixed constants (0.55, 0.80) and should be re-derived on recordings from the deploying clinic. (5) Do not rely on a feature-space detector of unusual inputs to catch these errors: in seven of nine comparisons in Table~\ref{tab:cross}, it referred fewer source-related errors than other errors.
+
+\paragraph{Interface design.} Our own interface has four weaknesses. It captions the Grad-CAM map as showing the regions ``most influential'' to the decision, but saliency maps can fail sanity checks~\cite{adebayo2018} and could make a source-related error look credible~\cite{ghassemi2021}; we will relabel it as a map of model sensitivity. It falls back to a labeled demo mode with random outputs when the model fails to load; a clinical version should refuse to screen. Class-specific advice such as ``urgent chest X-ray'' turns a confident error into a wrong action; advice should depend on locally calibrated confidence, with ``refer for clinical assessment'' as the default. Finally, it was not designed with clinicians from the target setting: some actions (arterial blood gases, referral to a pulmonologist) are rarely available in LMIC primary care, non-specialist staff cannot interpret quantities such as entropy, and the label ``Bronchitis'' names a diagnosis the dataset does not document.
+
+\paragraph{Evaluation of our own pipeline.} Our first evaluation used a single random clip-level split and reported 0.86 test accuracy for the shipped configuration; under the pre-registered protocol, the same configuration reached 0.76 accuracy and 0.75 macro recall. The same notebook encoded labels without normalizing their case, which can silently reorder classes, so a label-order check should gate every release. Clinicians cannot see either problem. The committed plan, manifest and per-fold predictions let us correct both and run the safeguard analyses without retraining.
+
+\paragraph{Path to clinical evaluation.} None of these models should be used with patients in their current form. Following DECIDE-AI~\cite{vasey2022}, we propose four stages: (i) a small local corpus with every diagnosis recorded on the same device and site and confirmed by documented criteria (spirometry, radiography); (ii) the provenance and safeguard checks above on that corpus; (iii) a silent prospective study in which outputs are logged but not shown; and (iv) a study of effects on clinician decisions, workload, referrals and usability~\cite{beede2020}. Because offline releases cannot be updated remotely, each should ship with its validation results, and every report should state the model version.
+
+\section{Limitations}
+\paragraph{Confounded benchmark.} Class is entangled with recording source in ADD v2: the source documents no device or site, and its filename codes almost never recur across classes. Our model comparison was therefore made on a confounded benchmark; separating the effects would need every class recorded on the same devices and sites. \paragraph{Scope of corpora, models and safeguards.} The two corpora probably overlap (Section~\ref{sec:icbhi}), so ICBHI is not an independent replication. We tested one pretrained encoder (PANNs), used frozen, and one detector of unusual inputs; fine-tuned encoders, respiratory foundation models and other detectors remain untested. \paragraph{Post hoc analyses.} Sections~\ref{sec:safeguards} and~\ref{sec:icbhi} were not pre-registered, and the exploratory ICBHI cell was chosen after inspecting the results. The ADD v2 analysis rests on 80 minority-rate clips from 17 patient groups (4 of which also have clips at the typical rate), whose members may differ clinically from other patients, and uses the sampling rate as an observable proxy for a source we cannot fully identify. \paragraph{Labels and models.} Filename patient numbers are imperfect, ADD v2 documents no diagnostic criteria, and \citet{dolu2026} questions its provenance. Hyperparameters were fixed in advance; 18 of 125 ADD v2 CRNN runs hit the 50-epoch cap, though late-peaking runs scored no higher. \paragraph{No clinical validation.} The models have not been tested prospectively with patients or clinicians or against reference-standard diagnosis, and the interface has not undergone a usability study.
+
+\section{Conclusion}
+On ADD v2, a standardized SVM, a random forest and a CRNN could not be distinguished under pre-registered patient-grouped evaluation, and the classical models avoid a 449\,MB runtime. On both ADD v2 and ICBHI 2017, recording source predicted diagnosis; on ICBHI, the device alone could not be distinguished from the best acoustic model. A feature-space detector of unusual inputs missed most source-related errors on both corpora. Confidence-based safeguards missed them on ADD v2 for every model, including a pretrained encoder, but on ICBHI only for the CRNN in an exploratory analysis. A provenance audit, which needs no model training, exposed the confound on both corpora. We will release the evaluation code so that others can run the same checks.
+
+\section{Ethics Statement}
+We used only public, de-identified corpora and collected no new patient data. No model trained on them should be used clinically. Source-related errors would fall hardest on under-represented populations, whose recordings are most likely to come from devices and sites absent from training data.
+
+\bibliography{refs}
+
+\end{document}
