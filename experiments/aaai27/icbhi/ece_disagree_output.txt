@@ -1,0 +1,10 @@
+ECE C2: 0.068 +/- 0.004
+ECE C5: 0.074 +/- 0.002
+ECE C6: 0.055 +/- 0.031
+ECE P1: 0.098 +/- 0.005
+C2 shown, C6 second: disagree 0.27, acc agree 0.94 / disagree 0.68, flags 0.66 of all errors
+  pre-specified: flagged 0.52 of cell errors vs 0.67 of other errors; same error 0.48
+  exploratory: flagged 0.34 of cell errors vs 0.72 of other errors; same error 0.66
+C6 shown, C2 second: disagree 0.27, acc agree 0.94 / disagree 0.18, flags 0.83 of all errors
+  pre-specified: flagged 0.94 of cell errors vs 0.81 of other errors; same error 0.06
+  exploratory: flagged 0.61 of cell errors vs 0.86 of other errors; same error 0.39
