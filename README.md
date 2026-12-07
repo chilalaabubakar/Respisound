@@ -2,6 +2,14 @@
 
 Offline-first desktop software that analyses cough audio and suggests one of five labels — Asthma, Bronchitis, COPD, Healthy, or Pneumonia — for clinical decision support in settings where the network cannot be relied on.
 
+## Paper
+
+**Recording Source Confounds Respiratory Sound Screening: Evidence from Two Corpora and an Offline Tool for Low-Resource Clinics**
+
+Submitted to the AAAI-27 Bridge Program on AI for Medicine & Healthcare (under review). LaTeX source and PDF are in [`manuscript/`](manuscript/); the analyses behind every number are in [`experiments/`](experiments/) and [`experiments/aaai27/`](experiments/aaai27/).
+
+**Abstract.** Respiratory-sound screening tools report high accuracy on public data and rely on safeguards, such as confidence scores, to alert clinicians to errors. We built an offline, CPU-only screening tool for clinics without internet access and evaluated it on two public corpora. On ADD v2 (1,211 clips, 201 patient groups), a pre-registered, patient-grouped evaluation could not distinguish a support vector machine (SVM), a random forest and a convolutional recurrent network (CRNN; macro recall 0.75 to 0.78). On both ADD v2 and ICBHI 2017, recording source predicted diagnosis (Cramér's V = 0.65 and 0.58). On ICBHI, a classifier given only the recording device outperformed the SVM, the random forest and a pretrained audio encoder on unseen patients and could not be distinguished from the CRNN, and clip-level splits inflated macro recall by 44 to 52 points. A feature-space detector of unusual inputs referred fewer source-related errors than other errors in seven of nine comparisons. Whether confidence scores flagged these errors depended on corpus and model: on ADD v2, the SVM, the CRNN and the pretrained encoder showed about half or more of them with high confidence, and referring the least-confident 20% of cases caught 30 to 33%; on ICBHI, a pre-specified test did not show this pattern, and an exploratory analysis found it only for the CRNN. We propose provenance checks for clinicians and developers before deployment.
+
 ---
 
 ## Project overview
