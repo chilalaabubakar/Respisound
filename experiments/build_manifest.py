@@ -172,7 +172,7 @@ def main() -> None:
 
     say("\n== Filename suffix codes after '<P#><Class>' (recording site? device? segment?)")
     suf = (mo.original_filename
-           .str.extract(r"^P\d+(?:Asthma|Bronchial|COPD|Healthy|Pneumonia)([^_.]*)", flags=re.I)[0]
+           .str.extract(r"^P\d+(?:Asthma|Wheezing|Bronchial|COPD|Healthy|Pneumonia)([^_.]*)", flags=re.I)[0]
            .str.replace(r"\d+", "", regex=True).fillna("?"))
     say(pd.crosstab(suf.replace("", "(none)"), mo.label).to_string())
 
