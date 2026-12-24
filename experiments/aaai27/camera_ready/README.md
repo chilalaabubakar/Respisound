@@ -11,6 +11,7 @@ The one pre-specified ICBHI safeguard test keeps its definition; only its interv
 | `probes.py` | AST probe, window and loudness sensitivity, device/age/level-only baselines, ICBHI random-forest rerun. |
 | `displayed_class.py` | Safeguard numbers with the displayed (most probable) class. |
 | `bootstrap.py` | Patient-group bootstrap intervals for the safeguard table. Output: `out/bootstrap.csv`. |
+| `compare.py` | Paired comparisons quoted in Sections 4 to 6. Output: `out/comparisons.txt`. |
 | `make_table.py` | LaTeX body of Table 4 from `out/bootstrap.csv`. |
 | `fig_deferral.py` | Figure 3 with bootstrap bands. |
 | `latency_onecore.py` | Latency with one thread on one core. An emulation, not a measurement on clinic hardware. |
