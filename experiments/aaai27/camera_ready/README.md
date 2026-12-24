@@ -24,7 +24,9 @@ The one pre-specified ICBHI safeguard test keeps its definition; only its interv
    (`../icbhi/results/preds/C5__*`, macro recall 0.336 grouped, 0.844 clip-level) cannot be
    reproduced from `../icbhi/run_icbhi.py`, which gives 0.225 and 0.629 with scikit-learn 1.7.2 and
    1.8.0. The SVM reproduces exactly from the same script and features. Variants of class weighting,
-   SMOTE, tree type, depth and leaf size did not recover the old values. The paper uses the rerun
+   SMOTE, tree type, depth and leaf size did not recover the old values. The script and
+   the old predictions entered the repository in one commit (`dfbde5a`), so no earlier version of the
+   code is available to explain the difference. The paper uses the rerun
    (`out/preds/C5_icbhi.csv`); the old files are kept for the record.
 2. **SVM class and confidence on ADD v2.** The submission took the class from `SVC.predict` and the
    confidence from Platt scaling. They disagree on 5 to 6% of clips. All safeguard analyses now use
