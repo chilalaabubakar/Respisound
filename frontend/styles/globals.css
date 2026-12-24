@@ -169,7 +169,7 @@ html, body {
 .badge-bronchitis::before { background: var(--blue); }
 .badge-healthy { background: var(--green-light); color: #1a8c3a; }
 .badge-healthy::before { background: var(--green); }
-.badge-demo { background: #f3f4f6; color: #6b7280; }
+.badge-unconfirmed { background: #f3f4f6; color: #6b7280; }
 
 @keyframes fadeUp {
   from { opacity: 0; transform: translateY(12px); }

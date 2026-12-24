@@ -1,20 +1,20 @@
 # RespiSound: Desktop Clinical Screening Platform
 
-Offline-first desktop software that analyses cough audio and suggests one of five labels (Asthma, Bronchitis, COPD, Healthy, or Pneumonia) for clinical decision support in settings where the network cannot be relied on.
+Offline-first desktop software that analyses lung-sound recordings and suggests one of five labels (Asthma, Bronchitis, COPD, Healthy, or Pneumonia) for clinical decision support in settings where the network cannot be relied on.
 
 ## Paper
 
 **Recording Source Confounds Respiratory Sound Screening: Evidence from Two Corpora and an Offline Tool for Low-Resource Clinics**
 
-Submitted to the AAAI-27 Bridge Program on AI for Medicine & Healthcare (under review). LaTeX source and PDF are in [`manuscript/`](manuscript/); the analyses behind every number are in [`experiments/`](experiments/) and [`experiments/aaai27/`](experiments/aaai27/).
+Accepted at the AAAI-27 Bridge Program on AI for Medicine & Healthcare. LaTeX source and PDF are in [`manuscript/`](manuscript/); the analyses behind every number are in [`experiments/`](experiments/) and [`experiments/aaai27/`](experiments/aaai27/).
 
-**Abstract.** Respiratory-sound screening tools report high accuracy on public data and rely on safeguards, such as confidence scores, to alert clinicians to errors. We built an offline, CPU-only screening tool for clinics without internet access and evaluated it on two public corpora. On ADD v2 (1,211 clips, 201 patient groups), a pre-registered, patient-grouped evaluation could not distinguish a support vector machine (SVM), a random forest and a convolutional recurrent network (CRNN; macro recall 0.75 to 0.78). On both ADD v2 and ICBHI 2017, recording source predicted diagnosis (Cramér's V = 0.65 and 0.58). On ICBHI, a classifier given only the recording device outperformed the SVM, the random forest and a pretrained audio encoder on unseen patients and could not be distinguished from the CRNN, and clip-level splits inflated macro recall by 44 to 52 points. A feature-space detector of unusual inputs referred fewer source-related errors than other errors in seven of nine comparisons. Whether confidence scores flagged these errors depended on corpus and model: on ADD v2, the SVM, the CRNN and the pretrained encoder showed about half or more of them with high confidence, and referring the least-confident 20% of cases caught 30 to 33%; on ICBHI, a pre-specified test did not show this pattern, and an exploratory analysis found it only for the CRNN. We propose provenance checks for clinicians and developers before deployment.
+**Abstract.** Respiratory-sound screening tools report high accuracy on public data and rely on safeguards, such as confidence scores, to alert clinicians to errors. We built an offline, CPU-only screening tool for clinics without internet access and used it to test whether such safeguards catch errors caused by the recording source. On ADD v2 (1,211 clips, 201 patient groups), a patient-grouped evaluation specified in advance could not distinguish a support vector machine (SVM), a random forest and a convolutional recurrent network (CRNN; macro recall 0.75 to 0.78). Recording source predicted diagnosis on both ADD v2 and ICBHI 2017 (Cramér's V = 0.65 and 0.58). In post hoc analyses of ADD v2, clips recorded at the sampling rate atypical for their class were mostly misclassified, and for the SVM, random forest and shipped CRNN these errors were shown with high confidence more often, and caught by confidence-based deferral less often, than other errors (patient-group bootstrap intervals exclude zero). A stronger pretrained transformer halved the error rate on these clips but did not remove the problem. The effect rests on 17 patient groups, and a pre-specified test on ICBHI did not reproduce it. On ICBHI, a classifier given only the recording device outperformed four of five acoustic models, and patient age alone scored about the same as the device, because device, site and population are entangled. We propose provenance checks for clinicians and developers before deployment.
 
 ---
 
 ## Project overview
 
-Work on RespiSound began with **exploratory data analysis and modelling** on respiratory cough audio. Jupyter notebooks document dataset exploration, classical baselines (including feature engineering and class-imbalance strategies), and convolutional recurrent networks (CRNNs) on spectrograms and raw waveforms. Written **reports** (PDF/DOCX) and figures in `01 EDA & Modelling Notebooks/Reports/` summarize findings and training outcomes.
+Work on RespiSound began with **exploratory data analysis and modelling** on respiratory (lung-sound) audio. Jupyter notebooks document dataset exploration, classical baselines (including feature engineering and class-imbalance strategies), and convolutional recurrent networks (CRNNs) on spectrograms and raw waveforms. Written **reports** (PDF/DOCX) and figures in `01 EDA & Modelling Notebooks/Reports/` summarize findings and training outcomes.
 
 That research informed the **production stack**: the backend loads a PyTorch CRNN aligned with `backend/model_definition.py`, runs the same preprocessing assumptions as training (16 kHz, fixed-duration windows), and exposes a local REST API. A **Next.js** dashboard provides screening, patient records, and history, embedded in a **Tauri** shell so a single installer bundles the UI and Python sidecar without requiring end users to install Python or Node.
 
@@ -22,8 +22,8 @@ Together, the repo is both a record of the ML lifecycle (EDA → baselines → d
 
 ### Evaluation and manuscript
 
-- `experiments/`: pre-registered evaluation on ADD v2 (plan: `ANALYSIS_PLAN.md`, results in `experiments/results/`).
-- `experiments/aaai27/`: post hoc safeguard analyses, PANNs probe, detector of unusual inputs, and the ICBHI 2017 replication.
+- `experiments/`: pre-specified evaluation on ADD v2 (plan: `ANALYSIS_PLAN.md`, results in `experiments/results/`).
+- `experiments/aaai27/`: post hoc safeguard analyses, PANNs and AST probes, detector of unusual inputs, and the ICBHI 2017 replication (`camera_ready/`: analyses added for the reviewers).
 - `manuscript/`: AAAI-27 Bridge (AI for Medicine & Healthcare) paper source and PDF.
 - `DATA.md`: where the audio comes from and which derived data are committed.
 
@@ -107,7 +107,7 @@ These notebooks are **not** required to run the desktop app or the development b
 - [Building the Desktop App on Windows](#building-the-desktop-app-on-windows)
 - [Building the Desktop App on Ubuntu](#building-the-desktop-app-on-ubuntu)
 - [Plugging In the Trained Model](#plugging-in-the-trained-model)
-- [Demo Mode](#demo-mode)
+- [Model Unavailable](#model-unavailable)
 - [API Reference](#api-reference)
 - [Project Structure](#project-structure)
 - [Clinical Disclaimer](#clinical-disclaimer)
@@ -491,7 +491,7 @@ The CI workflow builds both Windows and Linux releases and publishes them to Git
 
 ## Plugging In the Trained Model
 
-The default release layout may omit large weight files from Git. Without a checkpoint at `backend/model/respisound_model.pt`, the app runs in Demo Mode (see below). For how weights were produced, see [EDA, modelling, and reports](#eda-modelling-and-reports).
+The default release layout may omit large weight files from Git. Without a checkpoint at `backend/model/respisound_model.pt`, the app refuses to screen (see [Model Unavailable](#model-unavailable)). For how weights were produced, see [EDA, modelling, and reports](#eda-modelling-and-reports).
 
 Save your trained PyTorch checkpoint in the following format:
 
@@ -507,16 +507,9 @@ If you rebuild the desktop app after adding the model, PyInstaller will bundle i
 
 ---
 
-## Demo Mode
+## Model Unavailable
 
-When `backend/model/respisound_model.pt` is not found, the app runs in Demo Mode automatically. In this mode:
-
-- All API endpoints work normally
-- The `/screen` endpoint returns plausible random predictions (Dirichlet distribution seeded on the audio filename, so the same file always produces the same result)
-- Patient records, history, and the database all work as normal
-- Results are tagged with a **Demo** badge in the UI
-
-No configuration is needed to enable or disable Demo Mode; it is determined entirely by whether the model file is present at startup.
+When `backend/model/respisound_model.pt` is missing or cannot be loaded, the app refuses to screen. `/screen` returns HTTP 503 with an explicit message, nothing is saved to the patient's history, and the dashboard shows "Model unavailable: screening disabled". Earlier versions returned random "demo" outputs here and did not record that in the database, so any screening saved by an earlier build without a model file should be discarded.
 
 ---
 

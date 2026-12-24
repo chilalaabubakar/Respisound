@@ -60,10 +60,9 @@ const DISEASE_INFO: Record<string, { short: string; action: string }> = {
   },
 };
 
-const CLINICAL_MARKERS: Record<
+const CLINICAL_GUIDANCE: Record<
   string,
   {
-    markers: string[];
     urgency: string;
     urgencyColor: string;
     differentials: string[];
@@ -71,11 +70,6 @@ const CLINICAL_MARKERS: Record<
   }
 > = {
   COPD: {
-    markers: [
-      "Reduced high-frequency energy consistent with airflow obstruction",
-      "Prolonged expiratory phase pattern in temporal analysis",
-      "Low spectral centroid indicating predominant low-frequency pathology",
-    ],
     urgency: "Urgent Referral",
     urgencyColor: "#ff3b30",
     differentials: ["Asthma (reversible component)", "Cardiac dyspnoea", "Bronchiectasis"],
@@ -87,11 +81,6 @@ const CLINICAL_MARKERS: Record<
     ],
   },
   Asthma: {
-    markers: [
-      "Mid-frequency resonance patterns consistent with bronchospasm",
-      "Variable airflow limitation signatures detected",
-      "Elevated spectral bandwidth suggesting turbulent airflow",
-    ],
     urgency: "Priority Assessment",
     urgencyColor: "#ff9500",
     differentials: ["COPD (fixed obstruction)", "Vocal cord dysfunction", "Cardiac wheeze"],
@@ -103,11 +92,6 @@ const CLINICAL_MARKERS: Record<
     ],
   },
   Pneumonia: {
-    markers: [
-      "Attenuated high-frequency content consistent with consolidation",
-      "Low-frequency crackling signatures in temporal segments",
-      "Asymmetric spectral energy distribution across time windows",
-    ],
     urgency: "Urgent",
     urgencyColor: "#ff3b30",
     differentials: ["COPD exacerbation", "Pulmonary oedema", "Lung abscess"],
@@ -119,11 +103,6 @@ const CLINICAL_MARKERS: Record<
     ],
   },
   Bronchitis: {
-    markers: [
-      "Productive cough signatures with mid-band turbulence",
-      "Elevated low-frequency energy consistent with mucus secretion",
-      "Moderate spectral centroid indicating mid-airway involvement",
-    ],
     urgency: "Non-urgent",
     urgencyColor: "#0071e3",
     differentials: ["Early COPD", "Whooping cough (Pertussis)", "Post-nasal drip"],
@@ -135,11 +114,6 @@ const CLINICAL_MARKERS: Record<
     ],
   },
   Healthy: {
-    markers: [
-      "Normal spectral distribution across all frequency bands",
-      "Low zero-crossing rate consistent with clear, unobstructed airways",
-      "Balanced energy profile — no pathological frequency signatures detected",
-    ],
     urgency: "Routine",
     urgencyColor: "#34c759",
     differentials: ["Sub-clinical early disease (single-sample screening limitation)"],
@@ -507,7 +481,7 @@ function MFCCChart({
           lineHeight: 1.5,
         }}
       >
-        Mel-Frequency Cepstral Coefficients encode the timbral shape of the cough.
+        Mel-Frequency Cepstral Coefficients encode the timbral shape of the recording.
         MFCC 1–3 capture coarse spectral envelope; higher coefficients capture fine
         texture and vocal tract resonances.
       </div>
@@ -636,10 +610,8 @@ function SpectralMetricsCard({
 
 function VisualAnalysisPanel({
   screeningId,
-  demoMode,
 }: {
   screeningId: string;
-  demoMode: boolean;
 }) {
   const base = getBase();
   const melSrc = `${base}/explain/${screeningId}/mel.png`;
@@ -671,24 +643,11 @@ function VisualAnalysisPanel({
             display: "block",
           }}
         />
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            marginTop: 6,
-            fontSize: 9,
-            color: "var(--text-tertiary)",
-          }}
-        >
-          <span>0 ms</span>
-          <span>← Time →</span>
-          <span>1500 ms</span>
-        </div>
       </div>
 
       {/* GradCAM */}
       <div className="card" style={{ padding: "18px 20px" }}>
-        <SLabel>GradCAM Attention Heatmap</SLabel>
+        <SLabel>Grad-CAM Sensitivity Map</SLabel>
         <p
           style={{
             fontSize: 11,
@@ -697,41 +656,9 @@ function VisualAnalysisPanel({
             marginBottom: 12,
           }}
         >
-          Gradient-weighted class activation map overlaid on the spectrogram. Red/warm
-          regions were most influential in driving the model's classification decision.
+          Where the model's score is most sensitive to the input. This map has not been
+          validated, does not show signs of disease and must not be used as evidence.
         </p>
-        {demoMode ? (
-          <div
-            style={{
-              height: 100,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              border: "1px dashed var(--border)",
-              borderRadius: 8,
-              fontSize: 12,
-              color: "var(--text-tertiary)",
-              flexDirection: "column",
-              gap: 6,
-            }}
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="var(--text-tertiary)"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="8" x2="12" y2="12" />
-              <line x1="12" y1="16" x2="12.01" y2="16" />
-            </svg>
-            GradCAM requires a loaded model
-          </div>
-        ) : (
           <img
             src={gradcamSrc}
             alt="GradCAM heatmap"
@@ -742,27 +669,6 @@ function VisualAnalysisPanel({
               display: "block",
             }}
           />
-        )}
-        {!demoMode && (
-          <div style={{ display: "flex", gap: 10, marginTop: 6, justifyContent: "flex-end" }}>
-            {[
-              { color: "#00f", label: "Low influence" },
-              { color: "#0f0", label: "Mid" },
-              { color: "#ff0", label: "High" },
-              { color: "#f00", label: "Peak" },
-            ].map(({ color, label }) => (
-              <div
-                key={label}
-                style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 9, color: "var(--text-tertiary)" }}
-              >
-                <div
-                  style={{ width: 7, height: 7, borderRadius: "50%", background: color, opacity: 0.8 }}
-                />
-                {label}
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
@@ -852,9 +758,7 @@ function RMSEnvelopeChart({ envelope }: { envelope: number[] }) {
           lineHeight: 1.5,
         }}
       >
-        Root-Mean-Square energy over time reflects breath-phase intensity transitions.
-        Sharp peaks may indicate expiratory effort; sustained high energy is consistent
-        with productive cough patterns.
+        Root-mean-square level over time. The application does not detect breathing phase.
       </div>
     </div>
   );
@@ -869,7 +773,7 @@ function ClinicalInterpretation({
   result: Screening;
   uncertainty: ModelUncertainty;
 }) {
-  const info = CLINICAL_MARKERS[result.predicted_class];
+  const info = CLINICAL_GUIDANCE[result.predicted_class];
   if (!info) return null;
   const color = CLASS_COLORS[result.predicted_class] || "var(--blue)";
 
@@ -904,61 +808,10 @@ function ClinicalInterpretation({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "1fr 1fr 1fr",
+          gridTemplateColumns: "1fr 1fr",
           gap: 20,
         }}
       >
-        {/* Key Acoustic Markers */}
-        <div>
-          <div
-            style={{
-              fontSize: 11,
-              fontWeight: 600,
-              color: "var(--text-tertiary)",
-              textTransform: "uppercase",
-              letterSpacing: "0.06em",
-              marginBottom: 12,
-            }}
-          >
-            Key Acoustic Markers
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-            {info.markers.map((m, i) => (
-              <div key={i} style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-                <div
-                  style={{
-                    width: 5,
-                    height: 5,
-                    borderRadius: "50%",
-                    background: color,
-                    marginTop: 5,
-                    flexShrink: 0,
-                  }}
-                />
-                <span
-                  style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.55 }}
-                >
-                  {m}
-                </span>
-              </div>
-            ))}
-          </div>
-          <div
-            style={{
-              marginTop: 14,
-              padding: "8px 10px",
-              background: "var(--bg)",
-              borderRadius: 7,
-              fontSize: 10,
-              color: "var(--text-tertiary)",
-              lineHeight: 1.5,
-            }}
-          >
-            Derived from spectral analysis of the 1.5 s cough window. These patterns
-            support but do not confirm the predicted diagnosis.
-          </div>
-        </div>
-
         {/* Differential Diagnoses */}
         <div>
           <div
@@ -1304,7 +1157,7 @@ export default function ScreenPage() {
 
   const exportReport = async () => {
     if (!result) return;
-    const info = CLINICAL_MARKERS[result.predicted_class];
+    const info = CLINICAL_GUIDANCE[result.predicted_class];
     const cls = result.predicted_class;
     const color = CLASS_COLORS[cls] || "#0071e3";
     const screeningDate = new Date(result.created_at).toLocaleString("en-GB", {
@@ -1328,7 +1181,6 @@ export default function ScreenPage() {
         </tr>
       `).join("");
 
-    const markersList = info?.markers.map((m) => `<li style="margin-bottom:6px;color:#374151">${m}</li>`).join("") || "";
     const differentialsList = info?.differentials.map((d) => `<li style="margin-bottom:6px;color:#374151">${d}</li>`).join("") || "";
     const actionsList = info?.follow_up.map((a) => `<li style="margin-bottom:6px;color:#374151">${a}</li>`).join("") || "";
 
@@ -1427,7 +1279,7 @@ export default function ScreenPage() {
 <body>
   <div class="header">
     <div>
-      <div style="font-size:10px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.1em;margin-bottom:5px">RespiSound — Clinical Screening Report</div>
+      <div style="font-size:10px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.1em;margin-bottom:5px">RespiSound — Unconfirmed Screening Report</div>
       <div style="font-size:24px;font-weight:900;color:#111;letter-spacing:-0.03em;line-height:1.1">Respiratory Disease<br>Screening Report</div>
       <div style="font-size:13px;color:#6b7280;margin-top:8px">Screening date: <strong>${screeningDate}</strong></div>
     </div>
@@ -1435,7 +1287,6 @@ export default function ScreenPage() {
       <div>Generated: ${generatedAt}</div>
       <div style="margin-top:5px">Record ID:</div>
       <div style="font-family:monospace;font-size:11px;color:#374151">${result.id}</div>
-      ${result.demo_mode ? '<div style="margin-top:8px;color:#f59e0b;font-weight:700;font-size:12px">⚠ DEMO MODE — No model loaded</div>' : '<div style="margin-top:8px;color:#34c759;font-weight:700;font-size:12px">✓ Live Inference</div>'}
     </div>
   </div>
 
@@ -1471,10 +1322,6 @@ export default function ScreenPage() {
   <h2>Clinical Interpretation</h2>
   <div class="interp-grid">
     <div>
-      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#6b7280;margin-bottom:10px">Key Acoustic Markers</div>
-      <ul>${markersList}</ul>
-    </div>
-    <div>
       <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#6b7280;margin-bottom:10px">Differential Diagnoses</div>
       <ol>${differentialsList}</ol>
     </div>
@@ -1491,7 +1338,7 @@ export default function ScreenPage() {
   ${visualSection}
 
   <div class="disclaimer">
-    <strong>Clinical Disclaimer:</strong> RespiSound is a decision support tool only. This report must be interpreted by qualified clinical personnel alongside physical examination, patient history, and established diagnostic procedures. It is not a replacement for spirometry, chest X-ray, or physician assessment. Acoustic analysis of a 1.5-second cough sample has inherent limitations and should be considered as supplementary evidence only.
+    <strong>Clinical Disclaimer:</strong> RespiSound is a decision support tool only. This report must be interpreted by qualified clinical personnel alongside physical examination, patient history, and established diagnostic procedures. It is not a replacement for spirometry, chest X-ray, or physician assessment. Acoustic analysis of a 1.5-second lung-sound recording has inherent limitations and should be considered as supplementary evidence only.
   </div>
 
   <div class="footer">
@@ -1557,7 +1404,7 @@ export default function ScreenPage() {
             New Screening
           </h1>
           <p style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-            Upload a cough audio sample for respiratory disease classification
+            Upload a lung-sound recording made with a stethoscope or chest microphone
           </p>
         </div>
 
@@ -1931,22 +1778,6 @@ export default function ScreenPage() {
                     borderWidth: 1.5,
                   }}
                 >
-                  {result.demo_mode && (
-                    <div
-                      style={{
-                        padding: "8px 12px",
-                        borderRadius: 7,
-                        background: "#f8fafc",
-                        border: "1px solid var(--border)",
-                        color: "var(--text-tertiary)",
-                        fontSize: 12,
-                        marginBottom: 14,
-                      }}
-                    >
-                      Demo mode — model not loaded. Probabilities are randomised.
-                    </div>
-                  )}
-
                   {/* ── Horizontal result header ── */}
                   <div
                     style={{
@@ -2030,7 +1861,7 @@ export default function ScreenPage() {
                         className={`badge badge-${result.predicted_class.toLowerCase()}`}
                         style={{ fontSize: 11 }}
                       >
-                        Screening Result
+                        Screening result, not a diagnosis
                       </span>
                     </div>
 
@@ -2291,11 +2122,6 @@ export default function ScreenPage() {
                           <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
                         </svg>
                         AI Analysis Dashboard
-                        {explain.demo_mode && (
-                          <span style={{ fontSize: 10, background: "var(--bg)", border: "1px solid var(--border)", padding: "1px 7px", borderRadius: 8, color: "var(--text-tertiary)", textTransform: "none", letterSpacing: 0 }}>
-                            demo mode
-                          </span>
-                        )}
                       </div>
                       <div style={{ flex: 1, height: 1, background: "var(--border)" }} />
                     </div>
@@ -2315,7 +2141,6 @@ export default function ScreenPage() {
                       </div>
                       <VisualAnalysisPanel
                         screeningId={explain.screening_id}
-                        demoMode={explain.demo_mode}
                       />
                       <RMSEnvelopeChart envelope={explain.acoustic_features.rms_envelope} />
                       <ClinicalInterpretation
@@ -2403,7 +2228,7 @@ export default function ScreenPage() {
                       Results will appear here
                     </div>
                     <div style={{ fontSize: 12, color: "var(--text-tertiary)" }}>
-                      Upload a cough audio sample and click Run Screening
+                      Upload a lung-sound recording and click Run Screening
                     </div>
                   </div>
                 )}

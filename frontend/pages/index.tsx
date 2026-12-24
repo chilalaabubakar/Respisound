@@ -140,7 +140,7 @@ export default function Dashboard() {
               }}
             >
               <StatusDot ok={modelLoaded} />
-              {modelLoaded ? "Model Active" : "Demo Mode"}
+              {modelLoaded ? "Model Active" : "Model unavailable: screening disabled"}
             </div>
           </div>
         </div>
@@ -382,11 +382,7 @@ export default function Dashboard() {
                       {s.notes || <span style={{ color: "var(--text-tertiary)" }}>—</span>}
                     </td>
                     <td style={{ padding: "11px 0" }}>
-                      {s.demo_mode ? (
-                        <span className="badge badge-demo" style={{ fontSize: 11 }}>Demo</span>
-                      ) : (
-                        <span style={{ fontSize: 11, color: "var(--green)", fontWeight: 500 }}>Live</span>
-                      )}
+                      <span className="badge badge-unconfirmed" style={{ fontSize: 11 }}>Unconfirmed</span>
                     </td>
                   </tr>
                 ))}
@@ -394,7 +390,7 @@ export default function Dashboard() {
             </table>
           ) : (
             <div style={{ padding: "24px 0", textAlign: "center", color: "var(--text-tertiary)", fontSize: 13 }}>
-              No screenings yet. Upload a cough sample to get started.
+              No screenings yet. Upload a lung-sound recording to get started.
             </div>
           )}
         </div>

@@ -115,7 +115,7 @@ def load_model():
         import torch
 
         if not MODEL_PATH.exists():
-            logger.warning("Model file not found at %s — running in demo mode", MODEL_PATH)
+            logger.error("Model file not found at %s; screening is disabled", MODEL_PATH)
             return False
 
         from model_definition import RespiSoundCRNN
@@ -132,7 +132,7 @@ def load_model():
         logger.info("Model loaded successfully")
         return True
     except Exception as e:
-        logger.warning("Could not load model: %s — running in demo mode", str(e))
+        logger.error("Could not load model: %s; screening is disabled", str(e))
         return False
 
 
@@ -174,17 +174,19 @@ def extract_features(audio_path: str):
         raise
 
 
+MODEL_UNAVAILABLE_MSG = (
+    "The screening model is not available, so no screening result can be provided. "
+    "Nothing was saved. Assess the patient clinically and reinstall the application."
+)
+
+
+class ModelUnavailableError(RuntimeError):
+    """Raised instead of ever returning an output that did not come from the model."""
+
+
 def run_inference(audio_path: str):
     if model is None:
-        rng = np.random.default_rng(abs(hash(audio_path)) % (2**32))
-        raw_probs = rng.dirichlet(np.ones(len(CLASSES)) * 0.5)
-        predicted_idx = int(np.argmax(raw_probs))
-        return {
-            "predicted_class": CLASSES[predicted_idx],
-            "confidence": float(raw_probs[predicted_idx]),
-            "probabilities": {cls: float(p) for cls, p in zip(CLASSES, raw_probs)},
-            "demo_mode": True
-        }
+        raise ModelUnavailableError(MODEL_UNAVAILABLE_MSG)
 
     import torch
     features = extract_features(audio_path)
@@ -197,12 +199,27 @@ def run_inference(audio_path: str):
         "predicted_class": CLASSES[predicted_idx],
         "confidence": float(probabilities[predicted_idx]),
         "probabilities": {cls: float(p) for cls, p in zip(CLASSES, probabilities)},
-        "demo_mode": False
     }
 
 
+def _label_axes(ax, n_mels: int, n_frames: int) -> None:
+    """Frequency (Hz, from the mel bin centres) and time (s) ticks for a mel image."""
+    import librosa
+
+    freqs = librosa.mel_frequencies(n_mels=n_mels, fmin=0.0, fmax=TARGET_SAMPLE_RATE / 2)
+    hz = [250, 500, 1000, 2000, 4000, 8000]
+    ax.set_yticks([float(np.interp(f, freqs, np.arange(n_mels))) for f in hz])
+    ax.set_yticklabels([str(f) for f in hz])
+    secs = [0.0, 0.5, 1.0, 1.5]
+    ax.set_xticks([min(t * TARGET_SAMPLE_RATE / 512, n_frames - 1) for t in secs])
+    ax.set_xticklabels([str(t) for t in secs])
+    ax.set_xlabel("Time (s)", fontsize=8)
+    ax.set_ylabel("Frequency (Hz)", fontsize=8)
+    ax.tick_params(labelsize=7)
+
+
 def generate_mel_png(audio_path: str) -> str:
-    """Return the log-mel spectrogram as a base64 PNG (magma colormap)."""
+    """Return the log-mel spectrogram as a base64 PNG (magma colormap, labelled axes)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -210,10 +227,13 @@ def generate_mel_png(audio_path: str) -> str:
     features = extract_features(audio_path)      # (1, 1, 128, T)
     mel_np = features.squeeze().numpy()           # (128, T)
 
-    fig, ax = plt.subplots(figsize=(4, 2.5), dpi=100)
-    ax.imshow(mel_np, aspect="auto", origin="lower", cmap="magma")
-    ax.axis("off")
-    fig.tight_layout(pad=0)
+    fig, ax = plt.subplots(figsize=(4, 2.7), dpi=200)
+    im = ax.imshow(mel_np, aspect="auto", origin="lower", cmap="magma")
+    _label_axes(ax, *mel_np.shape)
+    cb = fig.colorbar(im, ax=ax, pad=0.02)
+    cb.set_label("Log power (standardized)", fontsize=8)
+    cb.ax.tick_params(labelsize=7)
+    fig.tight_layout(pad=0.3)
     buf = io.BytesIO()
     fig.savefig(buf, format="png", bbox_inches="tight", pad_inches=0)
     plt.close(fig)
@@ -364,11 +384,14 @@ def compute_gradcam(audio_path: str) -> str:
     mel_min, mel_max = mel_np.min(), mel_np.max()
     mel_norm = (mel_np - mel_min) / (mel_max - mel_min + 1e-8)
 
-    fig, ax = plt.subplots(figsize=(4, 2.5), dpi=100)
+    fig, ax = plt.subplots(figsize=(4, 2.7), dpi=200)
     ax.imshow(mel_norm, aspect="auto", origin="lower", cmap="Greys_r")
-    ax.imshow(cam_up,   aspect="auto", origin="lower", cmap="jet", alpha=0.5)
-    ax.axis("off")
-    fig.tight_layout(pad=0)
+    im = ax.imshow(cam_up, aspect="auto", origin="lower", cmap="jet", alpha=0.5, vmin=0, vmax=1)
+    _label_axes(ax, *mel_np.shape)
+    cb = fig.colorbar(im, ax=ax, pad=0.02)
+    cb.set_label("Relative sensitivity (max = 1)", fontsize=8)
+    cb.ax.tick_params(labelsize=7)
+    fig.tight_layout(pad=0.3)
     buf = io.BytesIO()
     fig.savefig(buf, format="png", bbox_inches="tight", pad_inches=0)
     plt.close(fig)
@@ -423,14 +446,12 @@ class ScreeningResponse(BaseModel):
     probabilities: dict
     notes: Optional[str]
     created_at: str
-    demo_mode: Optional[bool] = False
 
 
 class ExplainResponse(BaseModel):
     screening_id: str
     mel_spectrogram_b64: str
     gradcam_b64: str
-    demo_mode: bool
     acoustic_features: dict
     processing_pipeline: List[dict]
     model_uncertainty: dict
@@ -496,6 +517,10 @@ async def screen_audio(
     patient_id: Optional[str] = Form(None),
     notes: Optional[str] = Form(None)
 ):
+    # Refuse before anything is written: no upload, no database row, no result.
+    if model is None:
+        raise HTTPException(status_code=503, detail=MODEL_UNAVAILABLE_MSG)
+
     # Browsers and WebKit (Tauri on Linux/macOS) use varying MIME types for the same
     # container format — e.g. audio/wave, audio/vnd.wave, audio/x-wav all mean WAV.
     # Fall back to file extension when the content-type is ambiguous or generic.
@@ -560,8 +585,7 @@ async def screen_audio(
         confidence=result["confidence"],
         probabilities=result["probabilities"],
         notes=notes,
-        created_at=now,
-        demo_mode=result.get("demo_mode", False)
+        created_at=now
     )
 
 
@@ -629,8 +653,6 @@ def explain_screening(screening_id: str):
     if not Path(audio_path).exists():
         raise HTTPException(status_code=404, detail="Audio file not found on server")
 
-    is_demo = model is None
-
     try:
         mel_b64 = generate_mel_png(audio_path)
     except Exception as e:
@@ -638,7 +660,7 @@ def explain_screening(screening_id: str):
         mel_b64 = ""
 
     try:
-        gradcam_b64 = compute_gradcam(audio_path) if not is_demo else ""
+        gradcam_b64 = compute_gradcam(audio_path)
     except Exception as e:
         logger.error("GradCAM failed: %s", str(e))
         gradcam_b64 = ""
@@ -666,7 +688,6 @@ def explain_screening(screening_id: str):
         screening_id=screening_id,
         mel_spectrogram_b64=mel_b64,
         gradcam_b64=gradcam_b64,
-        demo_mode=is_demo,
         acoustic_features=acoustic,
         processing_pipeline=pipeline,
         model_uncertainty=uncertainty,

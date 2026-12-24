@@ -18,7 +18,7 @@ redistribution, and together they are close to 3 GB. Download them from their so
   sampling rate, duration, checksum, duplicate links and the frozen folds (5 seeds,
   patient-grouped and clip-level). `manifest_report.txt` is the provenance audit.
 - `experiments/results/`: per-run metrics and per-clip out-of-fold predictions for every
-  pre-registered ADD v2 configuration.
+  pre-specified ADD v2 configuration.
 - `experiments/aaai27/icbhi/recordings.csv` and `clips_with_folds.csv`: the ICBHI recordings
   (device, chest location, diagnosis), the 6 s clips and their frozen folds;
   `icbhi/results/`: per-run metrics and per-clip predictions for every ICBHI model.

@@ -199,9 +199,7 @@ export default function HistoryPage() {
                     <span style={{ fontSize: 11, color: "var(--text-tertiary)" }}>
                       {formatDate(s.created_at)}
                     </span>
-                    {s.demo_mode && (
-                      <span className="badge badge-demo" style={{ fontSize: 10 }}>Demo</span>
-                    )}
+                    <span className="badge badge-unconfirmed" style={{ fontSize: 10 }}>Unconfirmed screening</span>
                     <svg
                       width="12"
                       height="12"

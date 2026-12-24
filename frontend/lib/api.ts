@@ -33,7 +33,6 @@ export interface Screening {
   probabilities: Record<string, number>;
   notes: string | null;
   created_at: string;
-  demo_mode?: boolean;
 }
 
 export interface Stats {
@@ -70,7 +69,6 @@ export interface ExplainResponse {
   screening_id: string;
   mel_spectrogram_b64: string;
   gradcam_b64: string;
-  demo_mode: boolean;
   acoustic_features: AcousticFeatures;
   processing_pipeline: ProcessingStep[];
   model_uncertainty: ModelUncertainty;
