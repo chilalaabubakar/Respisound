@@ -1,7 +1,7 @@
 # Post hoc analyses and ICBHI 2017 replication
 
-These analyses extend the pre-registered evaluation in `../` (plan: `ANALYSIS_PLAN.md`).
-None of them is part of the pre-registered plan. The ADD v2 analyses read the committed
+These analyses extend the pre-specified evaluation in `../` (plan: `ANALYSIS_PLAN.md`).
+None of them is part of that plan (which was committed before the runs but not lodged with a registry). The ADD v2 analyses read the committed
 out-of-fold predictions in `../results/preds` and refit nothing, except the PANNs probe and
 the feature-space detector, which use the same frozen folds.
 
@@ -13,6 +13,7 @@ the feature-space detector, which use the same frozen folds.
 | `addv2_extensions/` | ADD v2 features for the detector (`add_features.py`), PANNs linear probe (`add_probe.py`, predictions in `preds/`), Mahalanobis detector (`add_ood.py`). Needs the ADD v2 audio. |
 | `icbhi/` | ICBHI 2017 replication: data checks, clips and frozen folds, SVM/RF/CRNN/PANNs/device-only models, safeguards, ECE and disagreement. See `icbhi/README.md`. |
 | `cross_table.py` | Errors on source-atypical clips and the three safeguards, one definition for every cell, both corpora. Output: `cross_table.csv`. |
+| `camera_ready/` | Analyses added for the camera-ready version, and corrections to the submission. See `camera_ready/README.md`. |
 
 ## Rerun from the committed predictions (no audio needed)
 

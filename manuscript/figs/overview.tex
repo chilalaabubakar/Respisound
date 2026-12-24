@@ -45,7 +45,7 @@
 \node[draw=inredB, fill=inred, line width=1pt, rounded corners=9pt, minimum width=2.9cm,
       minimum height=2.75cm, anchor=north west] (in) at (0,0) {};
 \node[font=\scriptsize\bfseries, align=center, text width=2.7cm, anchor=north] at ($(in.north)+(0,-0.15)$)
-  {Breath or cough\\recording};
+  {Lung-sound\\recording (file)};
 \begin{scope}[shift={(0.55,-1.95)}]
   \draw[fill=black!20, line width=0.6pt, rounded corners=2.5pt] (-0.13,0) rectangle (0.13,0.48);
   \draw[line width=0.6pt] (-0.22,0.2) arc (180:360:0.22);
@@ -59,7 +59,7 @@
 % ---------- stage 1: featurize ----------
 \node[stage] (s1) at (3.4,0) {};
 \node[stitle, anchor=north] at ($(s1.north)+(0,-0.1)$) {Feature extraction};
-\begin{scope}[shift={(3.94,-1.95)}]
+\begin{scope}[shift={(3.94,-1.75)}]
   \foreach \i in {0,...,11} {
     \foreach \j in {0,...,6} {
       \pgfmathsetmacro{\v}{min(100,max(5, 95*exp(-\j/2.6)*(0.55+0.45*abs(sin(\i*67+\j*31)))))}
@@ -68,12 +68,12 @@
   }
   \draw[black!60, line width=0.4pt] (0,0) rectangle (1.32,0.77);
 \end{scope}
-\node[ssub, anchor=south] at ($(s1.south)+(0,0.12)$) {log-Mel or MFCC};
+\node[ssub, anchor=south] at ($(s1.south)+(0,0.12)$) {\textbf{log-Mel, first 1.5\,s}\\MFCC, ZCR, RMS: 6\,s};
 
 % ---------- stage 2: classifier ----------
 \node[stage] (s2) at (6.3,0) {};
 \node[stitle, anchor=north] at ($(s2.north)+(0,-0.1)$) {CPU classifier};
-\begin{scope}[shift={(6.95,-1.95)}]
+\begin{scope}[shift={(6.95,-1.75)}]
   \foreach \a/\y in {a1/0.05,a2/0.35,a3/0.65} \coordinate (\a) at (0,\y);
   \foreach \b/\y in {b1/0.0,b2/0.25,b3/0.5,b4/0.75} \coordinate (\b) at (0.55,\y);
   \foreach \c/\y in {c1/0.2,c2/0.55} \coordinate (\c) at (1.1,\y);
@@ -83,7 +83,7 @@
   \foreach \n in {b1,b2,b3,b4} \fill[blueM] (\n) circle (0.065);
   \foreach \n in {c1,c2} \fill[inredB] (\n) circle (0.065);
 \end{scope}
-\node[ssub, anchor=south] at ($(s2.south)+(0,0.12)$) {SVM, RF or CRNN};
+\node[ssub, anchor=south] at ($(s2.south)+(0,0.12)$) {\textbf{CRNN (shipped)}\\SVM, RF: evaluated};
 
 % ---------- stage 3: safeguards ----------
 \node[stage] (s3) at (9.2,0) {};
@@ -114,13 +114,15 @@
 \node[draw=ansB, fill=ansG, line width=1pt, rounded corners=10pt, minimum width=2.75cm,
       minimum height=6.75cm, anchor=north west] (ans) at (14.95,0) {};
 \node[font=\scriptsize, align=center, text width=2.6cm, anchor=north] at ($(ans.north)+(0,-0.2)$)
-  {\textbf{Report}\\[3pt]
+  {\textbf{Report (Fig.~2)}\\[3pt]
    COPD, $\hat p=0.76$\\
-   Tier: Moderate\\
-   Refer for spirometry\\[10pt]
+   Tier: \emph{Moderate}\\
+   Label: \emph{Urgent Referral}\\
+   Unconfirmed screening\\[8pt]
    \textbf{Findings}\\[3pt]
-   Recording source predicts diagnosis in both corpora\\[5pt]
-   On ADD v2, half of the source-related errors are shown as \emph{High}};
+   Recording source predicts diagnosis in both corpora\\[4pt]
+   ADD v2: source-related errors often escape the safeguards\\[4pt]
+   ICBHI: pre-specified test does not reproduce this};
 
 % ---------- flow arrows ----------
 \draw[flow] (in.east |- 0,-1.37) -- (s1.west |- 0,-1.37);
@@ -131,43 +133,50 @@
 
 % ---------- down arrows ----------
 \node[down] at (1.45,-3.33) {};
-\node[down] at (7.5,-3.33) {};
+\node[down] at (5.5,-3.33) {};
 \node[down] at (10.4,-3.33) {};
 
 % ---------- detail boxes ----------
 \node[detail, minimum width=3.55cm, minimum height=2.9cm] (d1) at (0,-3.85) {};
 \node[dtext, text width=3.3cm, anchor=north west] at ($(d1.north west)+(0.13,-0.15)$)
   {\textbf{Provenance audit}\\[4pt]
-   Source vs.\ class, Cram\'er's $V$:\\[1pt]
+   Source vs.\ class ($V$):\\[1pt]
    \hspace*{0.6em}ADD v2 (rate): 0.65\\[1pt]
    \hspace*{0.6em}ICBHI (device): 0.58\\[2pt]
    ADD v2: no healthy at 4\,kHz};
 
-\node[detail, minimum width=4.7cm, minimum height=2.9cm] (d2) at (3.85,-3.85) {};
-\node[dtext, text width=4.45cm, anchor=north west] at ($(d2.north west)+(0.13,-0.15)$)
-  {\textbf{Pre-registered evaluation}\\[4pt]
-   SVM, RF, CRNN: 0.75 to 0.78\\[2pt]
-   No standardization: $-26.9$ points\\[2pt]
-   Clip-level split: $+7.5$ to $+9.8$ points};
+\node[detail, minimum width=3.6cm, minimum height=2.9cm] (d2) at (3.7,-3.85) {};
+\node[dtext, text width=3.4cm, anchor=north west] at ($(d2.north west)+(0.13,-0.15)$)
+  {\textbf{Pre-specified evaluation}\\[4pt]
+   SVM, RF, CRNN: 0.75 to 0.78\\[1pt]
+   SVM unscaled: $-26.9$ pts\\[1pt]
+   Clip-level split:\\ \hspace*{0.6em}$+7.5$ to $+9.8$ pts};
 
-\node[detail, minimum width=6.0cm, minimum height=2.9cm] (d3) at (8.75,-3.85) {};
-\node[dtext, anchor=north west] at ($(d3.north west)+(0.13,-0.15)$) {\textbf{Safeguard test} \textit{(post hoc, ADD v2)}};
-% legend: each bar is a percentage of its own error type
-\fill[blueM] (9.0,-4.53) rectangle ++(0.2,0.12); \node[font=\tiny, anchor=west] at (9.22,-4.47) {\% of other errors};
-\fill[inredB] (11.0,-4.53) rectangle ++(0.2,0.12); \node[font=\tiny, anchor=west] at (11.22,-4.47) {\% of source-related errors};
-% paired bars on a 100% track: x0 = 11.55, 100% = 2.5 cm
-\foreach \lab/\o/\s/\y in {Shown as High/14/50/-5.0, Caught at 20\% deferral/63/30/-5.6, Referred by detector/15/5/-6.2} {
-  \node[font=\scriptsize, anchor=east, align=right] at (11.45,\y) {\lab};
-  \fill[black!8] (11.55,\y+0.02) rectangle ++(2.5,0.19);
-  \fill[black!8] (11.55,\y-0.21) rectangle ++(2.5,0.19);
-  \fill[blueM] (11.55,\y+0.02) rectangle ++(\o*0.025,0.19);
-  \fill[inredB] (11.55,\y-0.21) rectangle ++(\s*0.025,0.19);
-  \node[font=\tiny, anchor=west] at (11.55+\o*0.025,\y+0.115) {\o\%};
-  \node[font=\tiny, anchor=west] at (11.55+\s*0.025,\y-0.115) {\s\%};
+\node[detail, minimum width=7.35cm, minimum height=2.9cm] (d3) at (7.45,-3.85) {};
+\node[dtext, anchor=north west] at ($(d3.north west)+(0.13,-0.12)$) {\textbf{Safeguard test, shipped CRNN}};
+\fill[blueM] (7.75,-4.53) rectangle ++(0.2,0.12); \node[font=\tiny, anchor=west] at (7.95,-4.47) {\% of other errors};
+\fill[inredB] (10.0,-4.53) rectangle ++(0.2,0.12); \node[font=\tiny, anchor=west] at (10.2,-4.47) {\% of source-related errors};
+\node[font=\tiny, anchor=west, text=black!65] at (12.75,-4.47) {(whiskers: 95\% CI)};
+\node[font=\scriptsize, anchor=east, align=right] at (9.2,-5.42) {Shown as\\[-1pt]\emph{High}};
+\node[font=\scriptsize, anchor=east, align=right] at (9.2,-6.12) {Caught at\\[-1pt]20\% deferral};
+% x0, title, then per row: other (lo, hi), source-related (lo, hi); 100% = 2.4 cm
+\foreach \x/\t/\cap in {9.3/ADD v2/post hoc, 12.1/ICBHI/pre-specified} {
+  \node[font=\scriptsize, anchor=west] at (\x-0.1,-4.86) {\textbf{\t} \textit{(\cap)}};
+  \draw[black!50, line width=0.4pt] (\x,-5.08) -- (\x,-6.45);
+  \draw[black!30, line width=0.4pt, densely dotted] (\x+2.4,-5.08) -- (\x+2.4,-6.45);
+  \node[font=\tiny, text=black!55, anchor=north] at (\x+2.4,-6.42) {100\%};
 }
-\draw[black!50, line width=0.4pt] (11.55,-4.75) -- (11.55,-6.45);
-\draw[black!30, line width=0.4pt, densely dotted] (14.05,-4.75) -- (14.05,-6.45);
-\node[font=\tiny, text=black!55, anchor=north] at (14.05,-6.45) {100\%};
+\foreach \x/\y/\o/\ol/\oh/\s/\sl/\sh in {
+  9.3/-5.42/31/26/36/47/40/55, 9.3/-6.12/45/41/50/32/25/40, 12.1/-5.42/11/7/16/5/0/10, 12.1/-6.12/42/37/48/63/53/74} {
+  \fill[black!8] (\x,\y+0.02) rectangle ++(2.4,0.21);
+  \fill[black!8] (\x,\y-0.23) rectangle ++(2.4,0.21);
+  \fill[blueM] (\x,\y+0.02) rectangle ++(\o*0.024,0.21);
+  \fill[inredB] (\x,\y-0.23) rectangle ++(\s*0.024,0.21);
+  \draw[black, line width=0.6pt] (\x+\ol*0.024,\y+0.125) -- (\x+\oh*0.024,\y+0.125);
+  \draw[black, line width=0.6pt] (\x+\sl*0.024,\y-0.125) -- (\x+\sh*0.024,\y-0.125);
+  \node[font=\tiny, anchor=west, inner sep=1.5pt] at (\x+\oh*0.024,\y+0.125) {\o};
+  \node[font=\tiny, anchor=west, inner sep=1.5pt] at (\x+\sh*0.024,\y-0.125) {\s};
+}
 
 \end{tikzpicture}
 \end{document}
