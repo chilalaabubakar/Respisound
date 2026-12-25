@@ -161,8 +161,8 @@ html, body {
 
 .badge-asthma { background: var(--orange-light); color: #c06000; }
 .badge-asthma::before { background: var(--orange); }
-.badge-copd { background: var(--red-light); color: #c0372b; }
-.badge-copd::before { background: var(--red); }
+.badge-copd { background: #e6f4f6; color: #1f6f78; }
+.badge-copd::before { background: #2a8f9d; }
 .badge-pneumonia { background: var(--purple-light); color: #7b3fa8; }
 .badge-pneumonia::before { background: var(--purple); }
 .badge-bronchitis { background: var(--blue-light); color: #0058b0; }

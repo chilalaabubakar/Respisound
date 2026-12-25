@@ -4,7 +4,7 @@ import { api, Stats, Screening } from "../lib/api";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 
 const CLASS_COLORS: Record<string, string> = {
-  COPD: "#ff3b30",
+  COPD: "#2a8f9d",
   Asthma: "#ff9500",
   Pneumonia: "#af52de",
   Bronchitis: "#0071e3",
@@ -12,7 +12,7 @@ const CLASS_COLORS: Record<string, string> = {
 };
 
 const CLASS_BG: Record<string, string> = {
-  COPD: "#fff0ef",
+  COPD: "#e6f4f6",
   Asthma: "#fff5e6",
   Pneumonia: "#f5eefa",
   Bronchitis: "#e8f1fd",

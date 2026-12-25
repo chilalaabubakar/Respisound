@@ -4,7 +4,7 @@ import Layout from "../components/Layout";
 import { api, Patient, Screening } from "../lib/api";
 
 const CLASS_COLORS: Record<string, string> = {
-  COPD: "#ff3b30",
+  COPD: "#2a8f9d",
   Asthma: "#ff9500",
   Pneumonia: "#af52de",
   Bronchitis: "#0071e3",

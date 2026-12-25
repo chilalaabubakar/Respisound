@@ -22,7 +22,7 @@ import {
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const CLASS_COLORS: Record<string, string> = {
-  COPD: "#ff3b30",
+  COPD: "#2a8f9d",
   Asthma: "#ff9500",
   Pneumonia: "#af52de",
   Bronchitis: "#0071e3",
@@ -30,48 +30,81 @@ const CLASS_COLORS: Record<string, string> = {
 };
 
 const CLASS_BG: Record<string, string> = {
-  COPD: "#fff0ef",
+  COPD: "#e6f4f6",
   Asthma: "#fff5e6",
   Pneumonia: "#f5eefa",
   Bronchitis: "#e8f1fd",
   Healthy: "#eafaf0",
 };
 
-const DISEASE_INFO: Record<string, { short: string; action: string }> = {
+// The headline result uses one neutral colour for every class: a confident-looking or alarming
+// style must not depend on the predicted label, which can be wrong.
+const RESULT_COLOR = "#0071e3";
+const RESULT_BG = "#eef5fd";
+
+const TIER_COLORS: Record<string, string> = {
+  High: "#0071e3",
+  Moderate: "#b26a00",
+  Low: "#6b7280",
+};
+
+// Same thresholds as backend/main.py
+const tierOf = (p: number) => (p >= 0.8 ? "High" : p >= 0.55 ? "Moderate" : "Low");
+
+// What to do next depends on the confidence tier, never on an urgency assumed from the class.
+function nextStep(cls: string, tier: string): { label: string; text: string } {
+  const danger = "Treat danger signs, such as severe breathlessness, as urgent whatever this result says.";
+  if (tier === "Low")
+    return {
+      label: "Uncertain: repeat or refer",
+      text: `Repeat the recording or refer for clinical assessment. ${danger}`,
+    };
+  if (cls === "Healthy")
+    return {
+      label: "Assess if symptoms are present",
+      text: `This result does not rule out disease. Refer if the patient has symptoms. ${danger}`,
+    };
+  return {
+    label: "Refer for clinical assessment",
+    text: `Refer for clinical assessment. ${danger}`,
+  };
+}
+
+const TIER_TEXT: Record<string, string> = {
+  High: "The model strongly favours one condition. High-confidence results can still be wrong.",
+  Moderate: "The model favours one condition but is not certain.",
+  Low: "The model is unsure. Do not rely on this result.",
+};
+
+const runnerUp = (probabilities: Record<string, number>) =>
+  Object.entries(probabilities).sort((a, b) => b[1] - a[1])[1];
+
+const DISEASE_INFO: Record<string, { short: string }> = {
   COPD: {
     short: "Chronic Obstructive Pulmonary Disease — progressive airflow limitation.",
-    action: "Refer to pulmonologist for spirometry confirmation.",
   },
   Asthma: {
     short: "Chronic inflammatory airway disease with reversible obstruction.",
-    action: "Assess trigger factors; consider bronchodilator therapy.",
   },
   Pneumonia: {
     short: "Lung infection inflaming the air sacs, possibly filling with fluid.",
-    action: "Chest X-ray and full blood count recommended urgently.",
   },
   Bronchitis: {
     short: "Bronchial tube inflammation, often viral in acute cases.",
-    action: "Monitor symptoms; antibiotic therapy if bacterial origin suspected.",
   },
   Healthy: {
     short: "No significant respiratory pathology detected in the audio sample.",
-    action: "Continue routine monitoring.",
   },
 };
 
 const CLINICAL_GUIDANCE: Record<
   string,
   {
-    urgency: string;
-    urgencyColor: string;
     differentials: string[];
     follow_up: string[];
   }
 > = {
   COPD: {
-    urgency: "Urgent Referral",
-    urgencyColor: "#ff3b30",
     differentials: ["Asthma (reversible component)", "Cardiac dyspnoea", "Bronchiectasis"],
     follow_up: [
       "Spirometry with bronchodilator reversibility testing (GOLD criteria)",
@@ -81,8 +114,6 @@ const CLINICAL_GUIDANCE: Record<
     ],
   },
   Asthma: {
-    urgency: "Priority Assessment",
-    urgencyColor: "#ff9500",
     differentials: ["COPD (fixed obstruction)", "Vocal cord dysfunction", "Cardiac wheeze"],
     follow_up: [
       "Peak flow measurement before and after bronchodilator",
@@ -92,19 +123,15 @@ const CLINICAL_GUIDANCE: Record<
     ],
   },
   Pneumonia: {
-    urgency: "Urgent",
-    urgencyColor: "#ff3b30",
     differentials: ["COPD exacerbation", "Pulmonary oedema", "Lung abscess"],
     follow_up: [
       "CURB-65 score for severity assessment and admission decision",
-      "Chest X-ray (PA and lateral) urgently",
+      "Chest X-ray (PA and lateral)",
       "FBC, CRP, blood cultures if febrile",
       "Sputum culture before antibiotic initiation",
     ],
   },
   Bronchitis: {
-    urgency: "Non-urgent",
-    urgencyColor: "#0071e3",
     differentials: ["Early COPD", "Whooping cough (Pertussis)", "Post-nasal drip"],
     follow_up: [
       "Reassess in 3–4 weeks if symptoms do not resolve",
@@ -114,8 +141,6 @@ const CLINICAL_GUIDANCE: Record<
     ],
   },
   Healthy: {
-    urgency: "Routine",
-    urgencyColor: "#34c759",
     differentials: ["Sub-clinical early disease (single-sample screening limitation)"],
     follow_up: [
       "Routine follow-up per scheduled health screening intervals",
@@ -492,30 +517,18 @@ function MFCCChart({
 // ─── SpectralMetricsCard ──────────────────────────────────────────────────────
 
 function SpectralMetricsCard({
+  result,
   features,
   uncertainty,
 }: {
+  result: Screening;
   features: AcousticFeatures;
   uncertainty: ModelUncertainty;
 }) {
-  const tierColor =
-    uncertainty.confidence_tier === "High"
-      ? "#34c759"
-      : uncertainty.confidence_tier === "Moderate"
-      ? "#ff9500"
-      : "#ff3b30";
+  const tierColor = TIER_COLORS[uncertainty.confidence_tier] || TIER_COLORS.Low;
+  const second = runnerUp(result.probabilities);
 
   const metrics = [
-    {
-      label: "Prediction Entropy",
-      value: `${(uncertainty.entropy * 100).toFixed(1)}%`,
-      sub: "0 % = certain · 100 % = uniform",
-    },
-    {
-      label: "Decision Margin",
-      value: `${(uncertainty.margin * 100).toFixed(1)}%`,
-      sub: "Top-1 minus Top-2 probability",
-    },
     {
       label: "Spectral Centroid",
       value: `${(features.spectral_centroid_mean / 1000).toFixed(2)} kHz`,
@@ -535,7 +548,7 @@ function SpectralMetricsCard({
 
   return (
     <div className="card" style={{ padding: "18px 20px" }}>
-      <SLabel>Model Uncertainty & Spectral Metrics</SLabel>
+      <SLabel>How certain is this result?</SLabel>
 
       {/* Confidence tier badge */}
       <div
@@ -562,7 +575,7 @@ function SpectralMetricsCard({
         />
         <div>
           <div style={{ fontSize: 10, color: "var(--text-tertiary)", marginBottom: 1 }}>
-            CONFIDENCE TIER
+            CONFIDENCE
           </div>
           <div style={{ fontSize: 14, fontWeight: 700, color: tierColor, letterSpacing: "-0.02em" }}>
             {uncertainty.confidence_tier}
@@ -570,6 +583,16 @@ function SpectralMetricsCard({
         </div>
       </div>
 
+      <p style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.55, marginBottom: 8 }}>
+        {TIER_TEXT[uncertainty.confidence_tier]}
+      </p>
+      {second && (
+        <p style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.55, marginBottom: 16 }}>
+          Next most likely: <strong>{second[0]}</strong> ({(second[1] * 100).toFixed(0)}%)
+        </p>
+      )}
+
+      <SLabel>Sound descriptors (not used by the model)</SLabel>
       <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
         {metrics.map(({ label, value, sub }) => (
           <div
@@ -775,7 +798,8 @@ function ClinicalInterpretation({
 }) {
   const info = CLINICAL_GUIDANCE[result.predicted_class];
   if (!info) return null;
-  const color = CLASS_COLORS[result.predicted_class] || "var(--blue)";
+  const color = RESULT_COLOR;
+  const tierColor = TIER_COLORS[uncertainty.confidence_tier] || TIER_COLORS.Low;
 
   return (
     <div className="card" style={{ padding: "18px 22px" }}>
@@ -794,14 +818,14 @@ function ClinicalInterpretation({
           style={{
             fontSize: 11,
             fontWeight: 600,
-            color: info.urgencyColor,
-            background: `${info.urgencyColor}15`,
+            color: tierColor,
+            background: `${tierColor}12`,
             padding: "3px 11px",
             borderRadius: 20,
-            border: `1px solid ${info.urgencyColor}30`,
+            border: `1px solid ${tierColor}30`,
           }}
         >
-          {info.urgency}
+          {nextStep(result.predicted_class, uncertainty.confidence_tier).label}
         </span>
       </div>
 
@@ -824,7 +848,7 @@ function ClinicalInterpretation({
               marginBottom: 12,
             }}
           >
-            Differential Diagnoses
+            Other conditions to consider
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
             {info.differentials.map((d, i) => (
@@ -920,7 +944,7 @@ function ClinicalInterpretation({
               marginBottom: 12,
             }}
           >
-            Recommended Clinical Actions
+            Options to consider if confirmed by a clinician
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
             {info.follow_up.map((step, i) => (
@@ -1159,7 +1183,10 @@ export default function ScreenPage() {
     if (!result) return;
     const info = CLINICAL_GUIDANCE[result.predicted_class];
     const cls = result.predicted_class;
-    const color = CLASS_COLORS[cls] || "#0071e3";
+    const color = RESULT_COLOR;
+    const tier = tierOf(result.confidence);
+    const step = nextStep(cls, tier);
+    const second = runnerUp(result.probabilities);
     const screeningDate = new Date(result.created_at).toLocaleString("en-GB", {
       day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit",
     });
@@ -1185,7 +1212,7 @@ export default function ScreenPage() {
     const actionsList = info?.follow_up.map((a) => `<li style="margin-bottom:6px;color:#374151">${a}</li>`).join("") || "";
 
     const acousticSection = explain ? `
-      <h2>Acoustic Features &amp; Model Uncertainty</h2>
+      <h2>Sound Descriptors &amp; Confidence</h2>
       <table style="width:100%;border-collapse:collapse;font-size:13px;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden">
         <tr><td style="padding:7px 12px;color:#6b7280;width:220px;background:#f9fafb">Spectral Centroid</td><td style="padding:7px 12px;font-weight:600">${(explain.acoustic_features.spectral_centroid_mean / 1000).toFixed(2)} kHz</td></tr>
         <tr><td style="padding:7px 12px;color:#6b7280">Spectral Bandwidth</td><td style="padding:7px 12px;font-weight:600">${(explain.acoustic_features.spectral_bandwidth_mean / 1000).toFixed(2)} kHz</td></tr>
@@ -1193,8 +1220,7 @@ export default function ScreenPage() {
         <tr><td style="padding:7px 12px;color:#6b7280">Duration</td><td style="padding:7px 12px;font-weight:600">${explain.acoustic_features.duration_s.toFixed(3)} s</td></tr>
         <tr><td style="padding:7px 12px;color:#6b7280;background:#f9fafb">Sample Rate</td><td style="padding:7px 12px;font-weight:600">${explain.acoustic_features.sample_rate.toLocaleString()} Hz</td></tr>
         <tr><td style="padding:7px 12px;color:#6b7280">Confidence Tier</td><td style="padding:7px 12px;font-weight:600">${explain.model_uncertainty.confidence_tier}</td></tr>
-        <tr><td style="padding:7px 12px;color:#6b7280;background:#f9fafb">Prediction Entropy</td><td style="padding:7px 12px;font-weight:600">${(explain.model_uncertainty.entropy * 100).toFixed(1)}%</td></tr>
-        <tr><td style="padding:7px 12px;color:#6b7280">Decision Margin (Top-1 vs Top-2)</td><td style="padding:7px 12px;font-weight:600">${(explain.model_uncertainty.margin * 100).toFixed(1)}%</td></tr>
+        <tr><td style="padding:7px 12px;color:#6b7280;background:#f9fafb">Next Most Likely</td><td style="padding:7px 12px;font-weight:600">${second ? `${second[0]} (${(second[1] * 100).toFixed(0)}%)` : "n/a"}</td></tr>
       </table>
     ` : "";
 
@@ -1232,9 +1258,9 @@ export default function ScreenPage() {
         </div>` : ""}
         ${gradcamDataUrl ? `
         <div>
-          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#6b7280;margin-bottom:8px">GradCAM Attention Heatmap</div>
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#6b7280;margin-bottom:8px">Grad-CAM Sensitivity Map</div>
           <img src="${gradcamDataUrl}" alt="GradCAM heatmap" style="width:100%;border-radius:8px;border:1px solid #e5e7eb" />
-          <div style="font-size:11px;color:#9ca3af;margin-top:5px">Gradient-weighted class activation map — highlights regions driving the prediction</div>
+          <div style="font-size:11px;color:#9ca3af;margin-top:5px">Where the score is most sensitive to the input. Not validated; must not be used as evidence.</div>
         </div>` : ""}
       </div>
     ` : "";
@@ -1264,7 +1290,7 @@ export default function ScreenPage() {
     ul, ol { margin: 0; padding-left: 20px; }
     .header { border-bottom: 2px solid #111; padding-bottom: 20px; margin-bottom: 28px; display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
     .result-box { background: ${color}0f; border: 1.5px solid ${color}35; border-radius: 10px; padding: 22px 28px; margin: 20px 0 28px; display: flex; align-items: center; gap: 28px; }
-    .urgency { display: inline-block; background: ${info?.urgencyColor || "#6b7280"}15; border: 1px solid ${info?.urgencyColor || "#6b7280"}40; color: ${info?.urgencyColor || "#6b7280"}; padding: 3px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; margin-top: 8px; }
+    .urgency { display: inline-block; background: ${TIER_COLORS[tier]}15; border: 1px solid ${TIER_COLORS[tier]}40; color: ${TIER_COLORS[tier]}; padding: 3px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; margin-top: 8px; }
     .interp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-bottom: 20px; }
     .disclaimer { margin-top: 40px; padding: 14px 18px; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; font-size: 12px; color: #92600a; line-height: 1.65; }
     .footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #9ca3af; display: flex; justify-content: space-between; }
@@ -1302,7 +1328,7 @@ export default function ScreenPage() {
       <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px">Predicted Condition</div>
       <div style="font-size:36px;font-weight:900;color:${color};line-height:1;margin-bottom:8px">${cls}</div>
       <div style="font-size:13px;color:#374151;max-width:420px;line-height:1.6">${DISEASE_INFO[cls]?.short || ""}</div>
-      <div class="urgency">${info?.urgency || "Assessment Required"}</div>
+      <div class="urgency">${step.label}</div>
     </div>
   </div>
 
@@ -1322,14 +1348,14 @@ export default function ScreenPage() {
   <h2>Clinical Interpretation</h2>
   <div class="interp-grid">
     <div>
-      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#6b7280;margin-bottom:10px">Differential Diagnoses</div>
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#6b7280;margin-bottom:10px">Other Conditions to Consider</div>
       <ol>${differentialsList}</ol>
     </div>
   </div>
-  <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#6b7280;margin-bottom:10px">Recommended Clinical Actions</div>
+  <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#6b7280;margin-bottom:10px">Options to Consider if Confirmed by a Clinician</div>
   <ul>${actionsList}</ul>
   <div style="margin-top:14px;padding:12px 14px;background:#f8fafc;border-radius:7px;border:1px solid #e5e7eb;font-size:13px">
-    <strong>Immediate action:</strong> ${DISEASE_INFO[cls]?.action || ""}
+    <strong>Next step:</strong> ${step.text}
   </div>
   ` : ""}
 
@@ -1794,7 +1820,7 @@ export default function ScreenPage() {
                     <div style={{ position: "relative", flexShrink: 0 }}>
                       <CircularProgress
                         value={result.confidence}
-                        color={CLASS_COLORS[result.predicted_class] || "var(--blue)"}
+                        color={RESULT_COLOR}
                         size={96}
                       />
                       <div
@@ -1849,7 +1875,7 @@ export default function ScreenPage() {
                         style={{
                           fontSize: 28,
                           fontWeight: 700,
-                          color: CLASS_COLORS[result.predicted_class] || "var(--text-primary)",
+                          color: "var(--text-primary)",
                           letterSpacing: "-0.04em",
                           lineHeight: 1.05,
                           marginBottom: 6,
@@ -1858,8 +1884,14 @@ export default function ScreenPage() {
                         {result.predicted_class}
                       </div>
                       <span
-                        className={`badge badge-${result.predicted_class.toLowerCase()}`}
-                        style={{ fontSize: 11 }}
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 500,
+                          color: "var(--text-secondary)",
+                          background: "var(--bg)",
+                          padding: "3px 10px",
+                          borderRadius: 20,
+                        }}
                       >
                         Screening result, not a diagnosis
                       </span>
@@ -1869,7 +1901,7 @@ export default function ScreenPage() {
                     {DISEASE_INFO[result.predicted_class] && (
                       <div
                         style={{
-                          background: CLASS_BG[result.predicted_class] || "var(--bg)",
+                          background: RESULT_BG,
                           borderRadius: 10,
                           padding: "14px 16px",
                           maxWidth: 340,
@@ -1892,7 +1924,7 @@ export default function ScreenPage() {
                             height="12"
                             viewBox="0 0 24 24"
                             fill="none"
-                            stroke={CLASS_COLORS[result.predicted_class] || "var(--blue)"}
+                            stroke={RESULT_COLOR}
                             strokeWidth="2.5"
                             strokeLinecap="round"
                             strokeLinejoin="round"
@@ -1904,12 +1936,12 @@ export default function ScreenPage() {
                           <span
                             style={{
                               fontSize: 12,
-                              color: CLASS_COLORS[result.predicted_class] || "var(--blue)",
+                              color: RESULT_COLOR,
                               fontWeight: 500,
                               lineHeight: 1.5,
                             }}
                           >
-                            {DISEASE_INFO[result.predicted_class].action}
+                            {nextStep(result.predicted_class, tierOf(result.confidence)).text}
                           </span>
                         </div>
                       </div>
@@ -2135,6 +2167,7 @@ export default function ScreenPage() {
                           classColor={CLASS_COLORS[result.predicted_class] || "var(--blue)"}
                         />
                         <SpectralMetricsCard
+                          result={result}
                           features={explain.acoustic_features}
                           uncertainty={explain.model_uncertainty}
                         />
