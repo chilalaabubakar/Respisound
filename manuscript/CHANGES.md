@@ -26,7 +26,7 @@ code and outputs are in `experiments/aaai27/camera_ready/`.
 | Separate pre-specified from exploratory cells ("seven of nine") | The pooled count is removed. Table 4 and the text separate ADD v2 (post hoc), ICBHI pre-specified, and ICBHI exploratory. |
 | Stronger acoustic baseline | AST (AudioSet transformer) added on both corpora, as frozen embeddings with a linear probe. It reached 0.80 macro recall on ADD v2 and 0.43 on ICBHI. On ICBHI the device-only model no longer beats every non-CRNN model: its difference from AST is inconclusive. Not fine-tuned. OPERA was not used because its pretraining data include ICBHI. |
 | Device, site and population entanglement | New paragraph in Section 6 with an age-only and a device-plus-age baseline. |
-| Figure 1: shipped CRNN, uncertainty, ICBHI, urgent label, pipeline | Redrawn accordingly. |
+| Figure 1: shipped CRNN, uncertainty, ICBHI, urgent label, pipeline | Redrawn accordingly. The "Urgent Referral" label no longer exists in the application, so the report box shows its replacement. |
 | Inference time on low-end hardware | **Partly addressed.** One-thread, one-core server timing added (Section 3). No low-cost clinic device was available; stated as a limitation. |
 | Release the plan with a commit hash | Commit `69ab10f` (28 September 2026) and repository link in Section 4. |
 | Safeguard analysis as the core | Abstract, contributions and conclusion reordered around it. |
@@ -34,7 +34,7 @@ code and outputs are in `experiments/aaai27/camera_ready/`.
 | ICBHI not independent; 6 to 7 patients in three classes | Stated in Section 6. |
 | No usability evaluation | Stated in Section 8; added to the evaluation path in Section 7. |
 | Figure 2c: layer, upsampling, axis, color scale | Axes and color bars added in the application and figure; layer and upsampling in Section 3. |
-| Figure 2a: alarm styling for a Moderate result; Figure 2b: entropy and margin | Acknowledged in the Figure 2 caption and Section 7. The styling itself is unchanged. |
+| Figure 2a: alarm styling for a Moderate result; Figure 2b: entropy and margin | Changed in the application (Section 7, new Figure 2). One neutral color for every class; the per-class urgency labels are gone and the next step is "refer for clinical assessment", or "repeat or refer" in the Low tier; class-specific tests are options after confirmation; entropy and margin are replaced by plain wording and the next most likely class. Not tested with users. |
 
 ## Corrections the reviewers did not ask for
 

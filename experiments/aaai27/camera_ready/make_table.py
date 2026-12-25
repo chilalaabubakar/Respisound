@@ -8,14 +8,14 @@ B = [("ADD v2", "minority-rate", "ADD v2, minority-rate clips, \\emph{post hoc}"
 g = lambda x: ("$-$" if round(x) < 0 else "") + str(abs(round(x)))
 def three(r, k):
     d, lo, hi = (100 * r[f"{k}_{s}"] for s in ("diff", "diff_lo", "diff_hi"))
-    t = f"{g(d)} [{g(lo)}, {g(hi)}]"
-    if lo > 0 or hi < 0: t = f"\\textbf{{{t}}}"
-    return f"{round(100*r[k+'_in'])} & {round(100*r[k+'_out'])} & {t}"
+    t, ci = g(d), f"[{g(lo)}, {g(hi)}]"
+    if lo > 0 or hi < 0: t, ci = f"\\textbf{{\\boldmath {t}}}", f"\\textbf{{\\boldmath {ci}}}"
+    return f"{round(100*r[k+'_in'])} & {round(100*r[k+'_out'])} & {t} & {ci}"
 for i, (c, cell, title) in enumerate(B):
     d = R[(R.corpus == c) & (R.cell == cell)]
     own = d[(d.model == "CRNN retrained") & (d.detector == "own embedding")]
     x = d.iloc[0]
-    print(("\\midrule\n" if i else "") + f"\\multicolumn{{12}}{{l}}{{{title} ({x.clips} clips, {x.units} patient{' groups' if c == 'ADD v2' else 's'})}}\\\\")
+    print(("\\midrule\n" if i else "") + f"\\multicolumn{{15}}{{@{{}}l}}{{\\textbf{{{title.split(', ')[0]}}}, {title.split(', ',1)[1]} ({x.clips} clips, {x.units} patient{' groups' if c == 'ADD v2' else 's'})}}\\\\")
     for m in ("SVM", "RF", "CRNN", "CRNN-6", "PANNs", "AST"):
         e = d[d.model == m]
         if e.empty: continue

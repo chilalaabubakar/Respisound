@@ -77,9 +77,9 @@ We developed an offline screening tool of this kind, evaluated it on ADD v2 unde
 \centering
 \setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}
 \newcommand{\uipanel}[3]{\begin{minipage}[b]{#2}\raggedright{\small\textbf{(#1)}}\\[1pt]\fcolorbox{black!25}{white}{\includegraphics[height=#3]{figs/ui_#1.png}}\end{minipage}}
-\uipanel{a}{4.86in}{2.198in}\hfill\uipanel{b}{1.58in}{2.198in}\\[4pt]
-\uipanel{c}{4.1in}{1.849in}\hfill\uipanel{d}{2.6in}{1.191in}
-\caption{The offline application on one ADD v2 COPD clip. (a) Predicted class, probabilities, suggested action and disclaimer. (b) Confidence tier and, for display only, entropy, margin and three acoustic descriptors that are not all model inputs. (c) Log-Mel input and Grad-CAM map for the second convolutional layer. (d) Class-specific actions. Two weaknesses are visible: red alarm styling and an ``Urgent Referral'' label are fixed per class although the tier is only \emph{Moderate} ($\hat p=0.76$), and the interface calls the Bronchial class Bronchitis.}
+\uipanel{a}{4.806in}{2.25in}\hfill\uipanel{b}{1.525in}{2.25in}\\[4pt]
+\uipanel{c}{4.12in}{1.849in}\hfill\uipanel{d}{2.6in}{1.176in}
+\caption{The offline application on one ADD v2 COPD clip, after the changes described in Section~\ref{sec:clinical}. (a) Predicted class, next step, probabilities and disclaimer, in one neutral color for every class. (b) Confidence tier in plain words, the next most likely class, and three descriptors that the shipped CRNN does not use. (c) Log-Mel input and Grad-CAM map for the second convolutional layer. (d) Next step and options to consider only after a clinician confirms the result. The interface calls the Bronchial class Bronchitis.}
 \label{fig:ui}
 \end{figure*}
 
@@ -88,7 +88,7 @@ We developed an offline screening tool of this kind, evaluated it on ADD v2 unde
 
 \paragraph{Architecture.} The application is a Tauri desktop shell around a Next.js interface and a local FastAPI inference service, packaged into a single installer. Patient records and screenings are stored in a local SQLite database, and recordings never leave the device. A new model requires reinstalling the application.
 
-\paragraph{Interface.} A screening returns the predicted class, the probabilities of the five classes, a confidence tier, class-specific suggested actions and a disclaimer that the output requires clinical confirmation (Figure~\ref{fig:ui}). The tier follows the top-class probability $\hat p$: \emph{High} if $\hat p \ge 0.80$, \emph{Moderate} if $0.55 \le \hat p < 0.80$, otherwise \emph{Low}. An analysis view shows the log-Mel input and a Grad-CAM map~\cite{selvaraju2017}, computed at the second convolutional layer, before its pooling. Only one $2\times2$ pooling precedes this layer, so the map has $64\times23$ cells, which are upsampled bilinearly to the $128\times47$ input. We have not evaluated whether the map is faithful.
+\paragraph{Interface.} A screening returns the predicted class, the probabilities of the five classes, a confidence tier, a next step and a disclaimer that the output requires clinical confirmation (Figure~\ref{fig:ui}). The tier follows the top-class probability $\hat p$: \emph{High} if $\hat p \ge 0.80$, \emph{Moderate} if $0.55 \le \hat p < 0.80$, otherwise \emph{Low}. An analysis view shows the log-Mel input and a Grad-CAM map~\cite{selvaraju2017}, computed at the second convolutional layer, before its pooling. Only one $2\times2$ pooling precedes this layer, so the map has $64\times23$ cells, which are upsampled bilinearly to the $128\times47$ input. We have not evaluated whether the map is faithful.
 
 \paragraph{When the model is unavailable.} The submitted version of the application fell back to randomly generated outputs if the model failed to load. The ``demo'' label was shown on screen but not stored, so a random result reopened from a patient's history looked real. We removed it. The application now states that the model is unavailable, returns no result and saves nothing.
 
@@ -104,22 +104,24 @@ We developed an offline screening tool of this kind, evaluated it on ADD v2 unde
 \begin{table}[t]
 \centering
 \small
-\setlength{\tabcolsep}{2pt}
-\begin{tabular}{lccl}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrl@{}}
 \toprule
 Class & Clips & Groups & Filename codes (clips) \\
 \midrule
-asthma & 288 & 58 & IE, IU, RL, RS, 72 each \\
-Bronchial & 104 & 21 & Tc 52, Sc 52 \\
-COPD & 401 & 51 & Pr 201, Mc 200 \\
-healthy & 133 & 25 & S 133 \\
-pneumonia & 285 & 46 & A to Z, 7 to 17 each \\
+Asthma & 288 & 58 & IE, IU, RL, RS (72 each) \\
+Bronchial & 104 & 21 & Tc (52), Sc (52) \\
+COPD & 401 & 51 & Pr (201), Mc (200) \\
+Healthy & 133 & 25 & S (133) \\
+Pneumonia & 285 & 46 & A to Z (7 to 17 each) \\
 \midrule
-\multicolumn{4}{l}{Rates: 4\,kHz 504, 44.1\,kHz 707; Cram\'er's $V=0.65$} \\
-\multicolumn{4}{l}{Exactly 6.0\,s: 91.3\% of clips; all mono} \\
-\multicolumn{4}{l}{Byte-identical pairs: 12, none with label conflicts} \\
+All & 1{,}211 & 201 & \\
+\midrule
+\multicolumn{3}{@{}l}{Sampling rate, 4 / 44.1\,kHz} & 504 / 707 clips ($V=0.65$) \\
+\multicolumn{3}{@{}l}{Clips of exactly 6.0\,s} & 91.3\% \\
+\multicolumn{3}{@{}l}{Byte-identical pairs} & 12 (no label conflicts) \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \caption{Provenance audit of ADD v2 from the manifest alone, before any model in this evaluation was run. Only the letter S occurs in two classes (all healthy clips and 10 pneumonia clips).}
 \label{tab:audit}
 \end{table}
@@ -127,26 +129,29 @@ pneumonia & 285 & 46 & A to Z, 7 to 17 each \\
 \begin{table}[t]
 \centering
 \small
-\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{lccc}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccc@{}}
 \toprule
-Configuration & Grouped & Clip & Bronch. \\
+Configuration & Grouped & Clip-level & Bronchial \\
 \midrule
 SVM, unscaled & 0.510\,$\pm$\,0.053 & 0.542 & 0.48 \\
-SVM, standardized & \textbf{0.779}\,$\pm$\,0.034 & 0.854 & 0.71 \\
+SVM, standardized & 0.779\,$\pm$\,0.034 & 0.854 & 0.71 \\
 RF, balanced & 0.766\,$\pm$\,0.047 & 0.864 & 0.68 \\
 CRNN, 1.5\,s (shipped) & 0.749\,$\pm$\,0.042 & 0.829 & 0.71 \\
 CRNN, 6.0\,s & 0.766\,$\pm$\,0.045 & n/a & 0.67 \\
+\end{tabular*}\\[2pt]
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrll@{}}
+\toprule
+Paired difference & Points & 95\% CI & Outcome \\
 \midrule
-\multicolumn{4}{l}{\emph{Paired differences, points [95\% CI], grouped}} \\
-\multicolumn{4}{l}{Standardization (SVM): $+26.9$ [$+22.1$, $+31.6$], outperforms} \\
-\multicolumn{4}{l}{SVM $-$ CRNN 6\,s (primary): $+1.3$ [$-3.1$, $+5.7$], inconclusive} \\
-\multicolumn{4}{l}{RF $-$ SVM: $-1.3$ [$-4.2$, $+1.6$], inconclusive} \\
-\multicolumn{4}{l}{SVM + SMOTE: $-0.2$ [$-2.0$, $+1.5$], comparable} \\
-\multicolumn{4}{l}{CRNN + SpecAugment: $-2.9$ [$-7.1$, $+1.3$], inconclusive} \\
+SVM, scaling & $+26.9$ & [$+22.1$, $+31.6$] & outperforms \\
+SVM $-$ CRNN, 6\,s$^*$ & $+1.3$ & [$-3.1$, $+5.7$] & inconclusive \\
+RF $-$ SVM & $-1.3$ & [$-4.2$, $+1.6$] & inconclusive \\
+SVM, SMOTE & $-0.2$ & [$-2.0$, $+1.5$] & comparable \\
+CRNN, SpecAugment & $-2.9$ & [$-7.1$, $+1.3$] & inconclusive \\
 \bottomrule
-\end{tabular}
-\caption{Pre-specified results: macro recall, mean $\pm$ SD over 25 runs. Grouped: patient-grouped CV (primary). Clip: clip-level CV. Bronch.: Bronchial recall, grouped.}
+\end{tabular*}
+\caption{Pre-specified results. Top: macro recall with patient-grouped folds (mean $\pm$ SD over 25 runs) and clip-level folds, and recall of the Bronchial class (grouped). Bottom: paired differences, grouped; $^*$primary comparison.}
 \label{tab:prereg}
 \end{table}
 
@@ -162,19 +167,19 @@ CRNN, 6.0\,s & 0.766\,$\pm$\,0.045 & n/a & 0.67 \\
 \centering
 \small
 \setlength{\tabcolsep}{3pt}
-\begin{tabular}{lcccccc}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lrrcccc@{}}
 \toprule
- & \multicolumn{2}{c}{Clips (groups)} & \multicolumn{2}{c}{SVM recall} & \multicolumn{2}{c}{CRNN recall} \\
-\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
-Class & 4\,kHz & 44.1\,kHz & 4k & 44.1k & 4k & 44.1k \\
+ & \multicolumn{2}{c}{Clips (groups)} & \multicolumn{2}{c}{SVM recall} & \multicolumn{2}{c@{}}{CRNN recall} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Class & 4\,kHz & 44.1\,kHz & 4 & 44.1 & 4 & 44.1 \\
 \midrule
-asthma & 262 (53) & \emph{26 (6)} & 0.92 & \emph{0.20} & 0.91 & \emph{0.14} \\
+Asthma & 262 (53) & \emph{26 (6)} & 0.92 & \emph{0.20} & 0.91 & \emph{0.14} \\
 Bronchial & \emph{15 (4)} & 89 (19) & \emph{0.00} & 0.83 & \emph{0.16} & 0.75 \\
 COPD & 188 (28) & 213 (31) & 0.83 & 0.89 & 0.83 & 0.82 \\
-healthy & 0 & 133 (25) & n/a & 0.77 & n/a & 0.76 \\
-pneumonia & \emph{39 (7)} & 246 (40) & \emph{0.11} & 0.79 & \emph{0.22} & 0.80 \\
+Healthy & 0 (0) & 133 (25) & n/a & 0.77 & n/a & 0.76 \\
+Pneumonia & \emph{39 (7)} & 246 (40) & \emph{0.11} & 0.79 & \emph{0.22} & 0.80 \\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \caption{Clips by class and native sampling rate, with grouped-CV recall (post hoc; CRNN is the 6.0\,s model). Italic cells are the \emph{minority-rate} cells: 80 clips from 17 patient groups recorded at the rate atypical for their class. Groups with clips at both rates are counted in both columns.}
 \label{tab:rate}
 \end{table}
@@ -200,36 +205,36 @@ A clinician using the tool does not see the sampling rate, only a probability, a
 \begin{table*}[t]
 \centering
 \small
-\setlength{\tabcolsep}{3.2pt}
-\begin{tabular}{@{}lrrrrlrrlrrl@{}}
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrr@{\hspace{9pt}}rrrl@{\hspace{9pt}}rrrl@{\hspace{9pt}}rrrl@{}}
 \toprule
- & \multicolumn{2}{c}{Error rate} & \multicolumn{3}{c}{Errors shown as \emph{High}} & \multicolumn{3}{c}{Errors caught by 20\% deferral} & \multicolumn{3}{c}{Errors caught by detector (20\%)}\\
-\cmidrule(lr){2-3}\cmidrule(lr){4-6}\cmidrule(lr){7-9}\cmidrule(l){10-12}
-Model & cell & other & cell & other & diff.\ [95\% CI] & cell & other & diff.\ [95\% CI] & cell & other & diff.\ [95\% CI]\\
+ & \multicolumn{2}{c@{\hspace{9pt}}}{Error rate} & \multicolumn{4}{c@{\hspace{9pt}}}{Errors shown as \emph{High}} & \multicolumn{4}{c@{\hspace{9pt}}}{Errors caught by 20\% deferral} & \multicolumn{4}{c@{}}{Errors caught by 20\% detector}\\
+\cmidrule(r{9pt}){2-3}\cmidrule(r{9pt}){4-7}\cmidrule(r{9pt}){8-11}\cmidrule{12-15}
+Model & cell & other & cell & other & diff. & 95\% CI & cell & other & diff. & 95\% CI & cell & other & diff. & 95\% CI\\
 \midrule
-\multicolumn{12}{l}{ADD v2, minority-rate clips, \emph{post hoc} (80 clips, 17 patient groups)}\\
-SVM & 88 & 14 & 49 & 15 & \textbf{35 [19, 50]} & 30 & 60 & \textbf{$-$30 [$-$43, $-$15]} & 5 & 14 & \textbf{$-$9 [$-$18, $-$1]}\\
-RF & 90 & 14 & 12 & 1 & \textbf{11 [1, 22]} & 30 & 56 & \textbf{$-$26 [$-$41, $-$9]} & 6 & 15 & \textbf{$-$9 [$-$18, 0]}\\
-CRNN (shipped) & 81 & 20 & 47 & 31 & \textbf{16 [7, 25]} & 32 & 45 & \textbf{$-$13 [$-$22, $-$4]} & 24 & 28 & $-$4 [$-$12, 4]\\
-CRNN-6$^\ddagger$ & 82 & 17 & 48 & 32 & \textbf{15 [1, 28]} & 37 & 48 & $-$11 [$-$22, 2] & 8 & 22 & \textbf{$-$14 [$-$24, $-$3]}\\
-PANNs probe & 73 & 21 & 68 & 55 & 13 [$-$1, 27] & 33 & 46 & $-$13 [$-$26, 2] & 9 & 25 & \textbf{$-$16 [$-$25, $-$7]}\\
-AST probe & 51 & 14 & 53 & 48 & 5 [$-$8, 18] & 52 & 59 & $-$7 [$-$19, 6] & 7 & 15 & $-$8 [$-$16, 1]\\
+\multicolumn{15}{@{}l}{\textbf{ADD v2}, minority-rate clips, \emph{post hoc} (80 clips, 17 patient groups)}\\
+SVM & 88 & 14 & 49 & 15 & \textbf{\boldmath 35} & \textbf{\boldmath [19, 50]} & 30 & 60 & \textbf{\boldmath $-$30} & \textbf{\boldmath [$-$43, $-$15]} & 5 & 14 & \textbf{\boldmath $-$9} & \textbf{\boldmath [$-$18, $-$1]}\\
+RF & 90 & 14 & 12 & 1 & \textbf{\boldmath 11} & \textbf{\boldmath [1, 22]} & 30 & 56 & \textbf{\boldmath $-$26} & \textbf{\boldmath [$-$41, $-$9]} & 6 & 15 & \textbf{\boldmath $-$9} & \textbf{\boldmath [$-$18, 0]}\\
+CRNN (shipped) & 81 & 20 & 47 & 31 & \textbf{\boldmath 16} & \textbf{\boldmath [7, 25]} & 32 & 45 & \textbf{\boldmath $-$13} & \textbf{\boldmath [$-$22, $-$4]} & 24 & 28 & $-$4 & [$-$12, 4]\\
+CRNN-6$^\ddagger$ & 82 & 17 & 48 & 32 & \textbf{\boldmath 15} & \textbf{\boldmath [1, 28]} & 37 & 48 & $-$11 & [$-$22, 2] & 8 & 22 & \textbf{\boldmath $-$14} & \textbf{\boldmath [$-$24, $-$3]}\\
+PANNs probe & 73 & 21 & 68 & 55 & 13 & [$-$1, 27] & 33 & 46 & $-$13 & [$-$26, 2] & 9 & 25 & \textbf{\boldmath $-$16} & \textbf{\boldmath [$-$25, $-$7]}\\
+AST probe & 51 & 14 & 53 & 48 & 5 & [$-$8, 18] & 52 & 59 & $-$7 & [$-$19, 6] & 7 & 15 & $-$8 & [$-$16, 1]\\
 \midrule
-\multicolumn{12}{l}{ICBHI, device-atypical cells (COPD and pneumonia on Meditron), \emph{pre-specified} (340 clips, 9 patients)}\\
-SVM$^\dagger$ & 4 & 14 & 11 & 41 & \textbf{$-$30 [$-$51, $-$10]} & 100 & 82 & \textbf{18 [6, 30]} & 0 & 15 & \textbf{$-$15 [$-$22, $-$8]}\\
-RF$^\dagger$ & 3 & 14 & 0 & 14 & \textbf{$-$14 [$-$24, $-$3]} & 100 & 86 & \textbf{14 [2, 23]} & 0 & 14 & \textbf{$-$14 [$-$21, $-$8]}\\
-CRNN (shipped) & 35 & 25 & 5 & 11 & $-$6 [$-$14, 1] & 63 & 42 & \textbf{21 [9, 33]} & 28 & 32 & $-$4 [$-$13, 4]\\
-PANNs probe$^\dagger$ & 6 & 16 & 50 & 64 & $-$14 [$-$25, 7] & 72 & 61 & 10 [$-$10, 24] & 35 & 19 & 17 [$-$5, 37]\\
-AST probe$^\dagger$ & 4 & 14 & 31 & 61 & \textbf{$-$31 [$-$52, $-$18]} & 97 & 70 & \textbf{27 [19, 36]} & 10 & 9 & 1 [$-$13, 38]\\
+\multicolumn{15}{@{}l}{\textbf{ICBHI}, device-atypical cells (COPD and pneumonia on Meditron), \emph{pre-specified} (340 clips, 9 patients)}\\
+SVM$^\dagger$ & 4 & 14 & 11 & 41 & \textbf{\boldmath $-$30} & \textbf{\boldmath [$-$51, $-$10]} & 100 & 82 & \textbf{\boldmath 18} & \textbf{\boldmath [6, 30]} & 0 & 15 & \textbf{\boldmath $-$15} & \textbf{\boldmath [$-$22, $-$8]}\\
+RF$^\dagger$ & 3 & 14 & 0 & 14 & \textbf{\boldmath $-$14} & \textbf{\boldmath [$-$24, $-$3]} & 100 & 86 & \textbf{\boldmath 14} & \textbf{\boldmath [2, 23]} & 0 & 14 & \textbf{\boldmath $-$14} & \textbf{\boldmath [$-$21, $-$8]}\\
+CRNN (shipped) & 35 & 25 & 5 & 11 & $-$6 & [$-$14, 1] & 63 & 42 & \textbf{\boldmath 21} & \textbf{\boldmath [9, 33]} & 28 & 32 & $-$4 & [$-$13, 4]\\
+PANNs probe$^\dagger$ & 6 & 16 & 50 & 64 & $-$14 & [$-$25, 7] & 72 & 61 & 10 & [$-$10, 24] & 35 & 19 & 17 & [$-$5, 37]\\
+AST probe$^\dagger$ & 4 & 14 & 31 & 61 & \textbf{\boldmath $-$31} & \textbf{\boldmath [$-$52, $-$18]} & 97 & 70 & \textbf{\boldmath 27} & \textbf{\boldmath [19, 36]} & 10 & 9 & 1 & [$-$13, 38]\\
 \midrule
-\multicolumn{12}{l}{ICBHI, COPD on LittC2SE, \emph{exploratory} (153 clips, 16 patients)}\\
-SVM & 37 & 11 & 27 & 42 & $-$16 [$-$37, 13] & 99 & 80 & \textbf{18 [5, 32]} & 0 & 17 & \textbf{$-$17 [$-$25, $-$10]}\\
-RF$^\dagger$ & 11 & 12 & 0 & 14 & \textbf{$-$14 [$-$25, $-$3]} & 100 & 86 & \textbf{14 [3, 24]} & 0 & 14 & \textbf{$-$14 [$-$21, $-$8]}\\
-CRNN (shipped) & 65 & 24 & 34 & 7 & \textbf{27 [5, 38]} & 22 & 49 & \textbf{$-$27 [$-$36, $-$10]} & 37 & 30 & 7 [$-$11, 20]\\
-PANNs probe & 33 & 14 & 66 & 63 & 3 [$-$11, 17] & 60 & 62 & $-$2 [$-$18, 14] & 5 & 21 & \textbf{$-$17 [$-$24, $-$8]}\\
-AST probe & 42 & 11 & 57 & 61 & $-$4 [$-$20, 8] & 78 & 70 & 9 [$-$3, 21] & 14 & 8 & 6 [$-$8, 19]\\
+\multicolumn{15}{@{}l}{\textbf{ICBHI}, COPD on LittC2SE, \emph{exploratory} (153 clips, 16 patients)}\\
+SVM & 37 & 11 & 27 & 42 & $-$16 & [$-$37, 13] & 99 & 80 & \textbf{\boldmath 18} & \textbf{\boldmath [5, 32]} & 0 & 17 & \textbf{\boldmath $-$17} & \textbf{\boldmath [$-$25, $-$10]}\\
+RF$^\dagger$ & 11 & 12 & 0 & 14 & \textbf{\boldmath $-$14} & \textbf{\boldmath [$-$25, $-$3]} & 100 & 86 & \textbf{\boldmath 14} & \textbf{\boldmath [3, 24]} & 0 & 14 & \textbf{\boldmath $-$14} & \textbf{\boldmath [$-$21, $-$8]}\\
+CRNN (shipped) & 65 & 24 & 34 & 7 & \textbf{\boldmath 27} & \textbf{\boldmath [5, 38]} & 22 & 49 & \textbf{\boldmath $-$27} & \textbf{\boldmath [$-$36, $-$10]} & 37 & 30 & 7 & [$-$11, 20]\\
+PANNs probe & 33 & 14 & 66 & 63 & 3 & [$-$11, 17] & 60 & 62 & $-$2 & [$-$18, 14] & 5 & 21 & \textbf{\boldmath $-$17} & \textbf{\boldmath [$-$24, $-$8]}\\
+AST probe & 42 & 11 & 57 & 61 & $-$4 & [$-$20, 8] & 78 & 70 & 9 & [$-$3, 21] & 14 & 8 & 6 & [$-$8, 19]\\
 \bottomrule
-\end{tabular}
+\end{tabular*}
 \caption{Safeguards on errors inside the cells where the source is atypical (``cell'') and on all other errors (``other''). All values are percentages (differences in points), averaged over five repeats, with 95\% patient-group bootstrap intervals; bold: interval excludes zero before rounding. The CRNN's detector columns use the retrained CRNN and its own errors; CRNN-6 uses the 30 summary features. A safeguard that misses source-related errors has a positive difference for \emph{High} and a negative one for deferral and the detector. $^\dagger$Fewer than 20 errors per repeat in the cell. $^\ddagger$Full 6\,s window.}
 \label{tab:cross}
 \end{table*}
@@ -264,7 +269,7 @@ The choice of features matters. With the 30 summary features, the detector refer
 
 \paragraph{For developers.} We recommend five checks. (1) Tabulate every provenance and demographic variable (sampling rate, duration, filename codes, device, site, age) against the label; this needs no training and exposed the confound in both corpora. (2) Report recall within each class, stratified by those variables. (3) Evaluate safeguards on the strata where the confound is broken: pooled reliability (Figure~\ref{fig:defer}a) looked good while a subgroup received confident errors, a case of hidden stratification~\cite{oakdenrayner2020}. (4) Recalibrate locally; our tier thresholds are fixed constants. (5) Do not assume that a detector of unusual inputs will catch these errors: in no feature space did ours refer more than a quarter of the source-related errors on ADD v2, against 20\% expected by chance.
 
-\paragraph{Interface design.} Auditing our own interface exposed failures that a clinician could not have detected. Besides the random outputs (Section~\ref{sec:system}), the submitted version listed ``key acoustic markers'', such as crackles for pneumonia, that were fixed text for each class and were never measured in the recording; we removed them. Because saliency maps can fail sanity checks~\cite{adebayo2018} and make an error look credible~\cite{ghassemi2021}, the Grad-CAM map is now labeled as unvalidated. Other weaknesses remain. Urgency labels and red styling depend on the class and not on confidence, so a confident error becomes a wrong urgent action; the default should be ``refer for clinical assessment''. Some suggested tests are rarely available in primary care, and non-specialist staff cannot interpret entropy or margin.
+\paragraph{Interface design.} Auditing our own interface exposed failures that a clinician could not have detected. Besides the random outputs (Section~\ref{sec:system}), the submitted version listed ``key acoustic markers'', such as crackles for pneumonia, that were fixed text for each class and were never measured in the recording; we removed them. Because saliency maps can fail sanity checks~\cite{adebayo2018} and make an error look credible~\cite{ghassemi2021}, the Grad-CAM map is now labeled as unvalidated. Urgency labels (``Urgent Referral'') and red styling depended on the class alone, so a confident error became a wrong urgent action. The next step is now ``refer for clinical assessment'' for every disease, or ``repeat or refer'' in the \emph{Low} tier; class-specific tests appear only as options after confirmation; and plain wording replaces entropy and margin, which non-specialist staff cannot be expected to interpret. None of these changes has been tested with users.
 
 \paragraph{Results in patient records.} A stored screening result can outlive its context and be read as a diagnosis. Before clinical use, the tool should (i) keep screening results in a separate field that never populates a diagnosis or problem list; (ii) show each result with its model version, recording source and a status of unconfirmed until a named clinician confirms or rejects it; (iii) let staff mark a result as wrong, so that it is struck through, excluded from summaries and exports, and kept only in an audit trail; and (iv) allow recall of all results from a faulty model version. The prototype currently implements only the unconfirmed label.
 
